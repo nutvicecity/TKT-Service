@@ -52,7 +52,11 @@ TKT.lightStatus = {
 TKT.baseMaps = {
   dark: {
     label: "โหมดกลางคืน",
-    layers: [["https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 20, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }]]
+    // CARTO dark_all ต้องใช้ API key แล้ว (ขึ้น "API KEY REQUIRED") → ใช้ Esri Dark Gray (ฟรี ไม่ต้องมีคีย์) · ระดับซูมจริงมีถึง 16 ซูมเกินนั้นขยายภาพ
+    layers: [
+      ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, attribution: "Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors" }],
+      ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16 }]
+    ]
   },
   hybrid: {
     label: "ดาวเทียม + ชื่อถนน",
