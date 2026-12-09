@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TKT Infra · กองช่าง เทศบาลตำบลท่าคันโท</title>
+  <meta name="theme-color" content="#060a14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="bg-fx" aria-hidden="true"><div class="aurora"></div><div class="gridlines"></div></div>
+
+  <!-- ============ แถบนำทาง ============ -->
+  <aside class="rail">
+    <div class="brand">
+      <img src="images/tkt_logo.png" alt="ตราเทศบาลตำบลท่าคันโท">
+      <div class="brand-text"><b>TKT INFRA</b><span>ENGINEERING OS</span></div>
+    </div>
+    <nav class="nav" aria-label="เมนูหลัก">
+      <button class="nav-btn active" data-view="overview"><i class="fas fa-satellite-dish"></i><span>ศูนย์ควบคุม</span></button>
+      <button class="nav-btn" data-view="map"><i class="fas fa-map-location-dot"></i><span>แผนที่ GIS</span></button>
+      <button class="nav-btn" data-view="lights"><i class="fas fa-lightbulb"></i><span>ไฟอัจฉริยะ</span><em class="nav-badge" id="navFault">0</em></button>
+      <button class="nav-btn" data-view="roads"><i class="fas fa-road"></i><span>ทะเบียนถนน</span></button>
+      <button class="nav-btn" data-view="work"><i class="fas fa-screwdriver-wrench"></i><span>งานซ่อม & คำร้อง</span><em class="nav-badge" id="navWork">0</em></button>
+      <button class="nav-btn" data-view="projects"><i class="fas fa-helmet-safety"></i><span>โครงการก่อสร้าง</span></button>
+      <button class="nav-btn" data-view="survey"><i class="fas fa-person-walking-arrow-right"></i><span>สำรวจภาคสนาม</span></button>
+      <button class="nav-btn" data-view="systems"><i class="fas fa-diagram-project"></i><span>ระบบของกองช่าง</span></button>
+    </nav>
+    <div class="rail-foot">
+      <div class="motto">“เมืองน่าอยู่ โครงสร้างพร้อม บริการด้วยใจ”</div>
+      <div class="ver">v0.1 · ต้นแบบ</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- ============ แถบบน ============ -->
+    <header class="topbar">
+      <div class="tb-title">
+        <h1><span class="tb-org">กองช่าง</span> เทศบาลตำบลท่าคันโท</h1>
+        <div class="tb-sub"><span id="viewTitle">ศูนย์ควบคุมโครงสร้างพื้นฐาน</span> · <span id="dataMode" class="data-mode">—</span></div>
+      </div>
+      <div class="tb-widgets">
+        <div class="tb-w"><i class="fas fa-sun"></i><div><b id="sunTimes">--:-- / --:--</b><span>พระอาทิตย์ขึ้น / ตก</span></div></div>
+        <div class="tb-w" id="wxBox"><i class="fas fa-cloud-sun" id="wxIcon"></i><div><b id="wxTemp">--°C</b><span id="wxText">ท่าคันโท</span></div></div>
+        <div class="tb-w tb-clock"><div><b id="clock">--:--</b><span id="dateTh">-</span></div></div>
+        <div class="tb-user" title="ผู้ใช้งาน"><i class="fas fa-user-astronaut"></i><div><b>ผู้อำนวยการกองช่าง</b><span><i class="dot ok"></i> ออนไลน์</span></div></div>
+      </div>
+    </header>
+
+    <!-- ============ ศูนย์ควบคุม ============ -->
+    <section class="view" data-view="overview">
+      <div class="kpis">
+        <article class="kpi kpi-roads">
+          <div class="kpi-head"><i class="fas fa-road"></i> ถนนในความดูแลของเทศบาล</div>
+          <div class="kpi-val"><b id="kRoadKm">0</b><small>กม.</small></div>
+          <div class="stackbar" id="kRoadBar" role="img" aria-label="สัดส่วนชนิดผิวถนน"></div>
+          <div class="kpi-legend" id="kRoadLegend"></div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-head"><i class="fas fa-lightbulb"></i> หลอดไฟสาธารณะ</div>
+          <div class="kpi-val"><b id="kLights">0</b><small>ดวง</small></div>
+          <div class="kpi-foot"><span class="pill ok"><i class="fas fa-circle-check"></i> พร้อมใช้ <b id="kAvail">0%</b></span></div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-head"><i class="fas fa-moon"></i> ไฟที่ติดอยู่ขณะนี้</div>
+          <div class="kpi-val"><b id="kLit">0</b><small>ดวง</small></div>
+          <div class="kpi-foot muted" id="kLitNote">-</div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-head"><i class="fas fa-screwdriver-wrench"></i> ใบงานที่เปิดอยู่</div>
+          <div class="kpi-val"><b id="kWO">0</b><small>งาน</small></div>
+          <div class="kpi-foot muted" id="kWONote">-</div>
+        </article>
+        <article class="kpi kpi-accent">
+          <div class="kpi-head"><i class="fas fa-bolt"></i> ประหยัดไฟคืนนี้ (หรี่ไฟ)</div>
+          <div class="kpi-val"><b id="kSaved">0</b><small>kWh</small></div>
+          <div class="kpi-foot muted" id="kSavedNote">-</div>
+        </article>
+      </div>
+
+      <div class="ov-grid">
+        <div class="card map-card">
+          <div class="card-head">
+            <h2><i class="fas fa-location-crosshairs"></i> แผนที่โครงสร้างพื้นฐาน & ระบบไฟฟ้าสาธารณะ</h2>
+            <button class="ghost-btn" data-goto="map"><i class="fas fa-expand"></i> เต็มจอ</button>
+          </div>
+          <div class="map-slot" id="slotOverview"></div>
+        </div>
+
+        <div class="card light-card">
+          <div class="card-head"><h2><i class="fas fa-tower-broadcast"></i> ระบบไฟอัจฉริยะ</h2><span class="live"><i></i>LIVE</span></div>
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" id="ringSvg" role="img" aria-label="ความพร้อมใช้งานหลอดไฟ"></svg>
+            <ul class="status-list" id="statusList"></ul>
+          </div>
+          <div class="sub-head">ความพร้อมใช้งานย้อนหลัง 7 วัน</div>
+          <div class="spark" id="spark7"></div>
+        </div>
+
+        <div class="card alert-card">
+          <div class="card-head"><h2><i class="fas fa-bell"></i> เหตุการณ์ล่าสุด</h2><button class="ghost-btn" data-goto="lights">ทั้งหมด <i class="fas fa-chevron-right"></i></button></div>
+          <ul class="alerts" id="alertsOv"></ul>
+        </div>
+      </div>
+
+      <div class="ov-bottom">
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-chart-area"></i> พลังงานไฟสาธารณะ คืนนี้</h2><span class="muted small">kW รายชั่วโมง</span></div>
+          <div class="chart" id="energyOv"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-layer-group"></i> ถนนแยกตามชนิดผิว</h2><button class="ghost-btn" data-goto="roads">ทะเบียน <i class="fas fa-chevron-right"></i></button></div>
+          <div class="hbars" id="roadBars"></div>
+          <div class="verify" id="roadVerify"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-list-check"></i> งานซ่อม & คำร้อง</h2><button class="ghost-btn" data-goto="work">ทั้งหมด <i class="fas fa-chevron-right"></i></button></div>
+          <div class="wo-mini" id="woMini"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-helmet-safety"></i> โครงการที่กำลังดำเนินการ</h2><button class="ghost-btn" data-goto="projects">ทั้งหมด <i class="fas fa-chevron-right"></i></button></div>
+          <div class="pj-mini" id="pjMini"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ แผนที่ GIS เต็มจอ ============ -->
+    <section class="view" data-view="map" hidden>
+      <div class="gis-wrap">
+        <div class="card gis-side">
+          <div class="side-block">
+            <div class="side-title">ค้นหา</div>
+            <div class="search"><i class="fas fa-magnifying-glass"></i><input id="mapSearch" type="search" placeholder="ชื่อถนน / รหัสเสาไฟ เช่น TKT-L-0012" autocomplete="off"></div>
+            <ul class="search-res" id="mapSearchRes"></ul>
+          </div>
+          <div class="side-block">
+            <div class="side-title">ชนิดผิวถนน</div>
+            <div class="filters" id="fTypes"></div>
+            <label class="toggle"><input type="checkbox" id="fLocalOnly" checked> <span>เฉพาะถนนที่เทศบาลดูแล</span></label>
+            <label class="toggle"><input type="checkbox" id="fShowRoads" checked> <span>แสดงชั้นข้อมูลถนน</span></label>
+          </div>
+          <div class="side-block">
+            <div class="side-title">สถานะหลอดไฟ</div>
+            <div class="filters" id="fLights"></div>
+            <label class="toggle"><input type="checkbox" id="fShowLights" checked> <span>แสดงชั้นข้อมูลหลอดไฟ</span></label>
+            <label class="toggle"><input type="checkbox" id="fShowWO" checked> <span>แสดงจุดแจ้งซ่อม</span></label>
+          </div>
+          <div class="side-block">
+            <div class="side-title">แหล่งข้อมูลถนน</div>
+            <div class="src-info" id="srcInfo"></div>
+            <button class="btn" id="btnOSM"><i class="fas fa-cloud-arrow-down"></i> ดึงเส้นถนนจริงจาก OpenStreetMap</button>
+            <p class="hint">ถนนที่ OSM ไม่ระบุชนิดผิวจะ “ประมาณการ” จากประเภทถนน (เส้นจางกว่า) — คลิกเส้นบนแผนที่เพื่อยืนยัน/แก้ชนิดผิว หรือเดินสำรวจด้วย GPS</p>
+          </div>
+        </div>
+        <div class="card gis-map"><div class="map-slot" id="slotMap"></div></div>
+      </div>
+    </section>
+
+    <!-- ============ ไฟอัจฉริยะ ============ -->
+    <section class="view" data-view="lights" hidden>
+      <div class="lt-grid">
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-clock"></i> ตารางเปิด-ปิดอัตโนมัติ (ตามดวงอาทิตย์)</h2></div>
+          <div class="sched" id="sched">
+            <div class="sched-row"><label>เปิดหลังพระอาทิตย์ตก</label><input type="number" min="-30" max="60" id="sOn"><span>นาที</span></div>
+            <div class="sched-row"><label>ปิดก่อนพระอาทิตย์ขึ้น</label><input type="number" min="-30" max="60" id="sOff"><span>นาที</span></div>
+            <div class="sched-row"><label>หรี่ไฟช่วงดึก</label><input type="time" id="sDimFrom"><span>ถึง</span><input type="time" id="sDimTo"></div>
+            <div class="sched-row"><label>ระดับความสว่างขณะหรี่</label><input type="range" min="20" max="100" step="5" id="sDim"><b id="sDimVal">50%</b></div>
+            <div class="sched-today" id="schedToday"></div>
+          </div>
+          <div class="sub-head">สั่งงานทั้งระบบ / รายหมู่บ้าน <span class="muted small">(จำลอง downlink)</span></div>
+          <div class="cmd-row">
+            <select id="cmdZone"><option value="all">ทุกหมู่บ้าน</option></select>
+            <button class="btn sm" data-cmd="on"><i class="fas fa-power-off"></i> เปิด 100%</button>
+            <button class="btn sm" data-cmd="dim"><i class="fas fa-circle-half-stroke"></i> หรี่ 50%</button>
+            <button class="btn sm" data-cmd="off"><i class="fas fa-moon"></i> ปิด</button>
+            <button class="btn sm primary" data-cmd="auto"><i class="fas fa-wand-magic-sparkles"></i> อัตโนมัติ</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2><i class="fas fa-chart-area"></i> โปรไฟล์พลังงาน 24 ชม. (เที่ยงวัน → เที่ยงวัน)</h2></div>
+          <div class="chart tall" id="energyLt"></div>
+          <div class="energy-sum" id="energySum"></div>
+        </div>
+        <div class="card span2">
+          <div class="card-head">
+            <h2><i class="fas fa-triangle-exclamation"></i> หลอดไฟที่ต้องดูแล</h2>
+            <div class="seg" id="ltFilter">
+              <button aria-pressed="true" data-f="bad">ผิดปกติทั้งหมด</button>
+              <button aria-pressed="false" data-f="fault">เสีย/ดับ</button>
+              <button aria-pressed="false" data-f="warn">แจ้งเตือน</button>
+              <button aria-pressed="false" data-f="offline">ขาดการติดต่อ</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="tbl" id="ltTable"><thead><tr><th>รหัสเสา</th><th>สถานะ</th><th>สาเหตุ</th><th>ถนน</th><th>หมู่</th><th>วัตต์</th><th>สัญญาณ</th><th>ติดต่อล่าสุด</th><th></th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card span2">
+          <div class="card-head"><h2><i class="fas fa-bell"></i> บันทึกเหตุการณ์ (uplink / downlink)</h2><span class="live"><i></i>LIVE</span></div>
+          <ul class="alerts long" id="alertsLt"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ทะเบียนถนน ============ -->
+    <section class="view" data-view="roads" hidden>
+      <div class="rd-top" id="rdCards"></div>
+      <div class="card">
+        <div class="card-head">
+          <h2><i class="fas fa-table-list"></i> ทะเบียนสายทาง</h2>
+          <div class="rd-tools">
+            <div class="search sm"><i class="fas fa-magnifying-glass"></i><input id="rdSearch" type="search" placeholder="ค้นหาชื่อถนน"></div>
+            <select id="rdType"><option value="">ทุกชนิดผิว</option></select>
+            <select id="rdSrc"><option value="">ทุกแหล่งข้อมูล</option></select>
+            <label class="toggle inline"><input type="checkbox" id="rdLocal" checked> <span>เฉพาะเทศบาลดูแล</span></label>
+          </div>
+        </div>
+        <div class="table-wrap tall"><table class="tbl" id="rdTable"><thead><tr><th>ชื่อถนน</th><th>ชนิดผิว</th><th>ประเภท</th><th>ผู้รับผิดชอบ</th><th class="num">ยาว (ม.)</th><th>สภาพ</th><th>แหล่งข้อมูล</th><th></th></tr></thead><tbody></tbody></table></div>
+        <div class="tbl-foot" id="rdFoot"></div>
+      </div>
+    </section>
+
+    <!-- ============ งานซ่อม & คำร้อง ============ -->
+    <section class="view" data-view="work" hidden>
+      <div class="kanban" id="kanban"></div>
+    </section>
+
+    <!-- ============ โครงการ ============ -->
+    <section class="view" data-view="projects" hidden>
+      <div class="pj-grid" id="pjGrid"></div>
+    </section>
+
+    <!-- ============ สำรวจภาคสนาม (ต่อยอดแอปสำรวจท่อของระบบประปา) ============ -->
+    <section class="view" data-view="survey" hidden>
+      <div class="sv-wrap">
+        <div class="card sv-mapcard">
+          <div class="sv-mapbar">
+            <div class="seg"><button data-svmode="road" aria-pressed="true"><i class="fas fa-road"></i> สำรวจถนน</button><button data-svmode="pole" aria-pressed="false"><i class="fas fa-lightbulb"></i> ปักหมุดเสาไฟ</button></div>
+            <div class="gps" id="svGps" data-state="wait"><i class="fas fa-satellite"></i> <span id="svGpsText">GPS</span></div>
+          </div>
+          <div class="sv-map"><div id="surveyMap"></div><button class="sv-locate" id="svLocate" aria-label="ไปที่ตำแหน่งของฉัน"><i class="fas fa-crosshairs"></i></button></div>
+          <label class="toggle"><input type="checkbox" id="svTapMode"> <span>ปักจุดด้วยการแตะบนแผนที่ (เมื่อ GPS ไม่แม่น / ทำงานในสำนักงาน)</span></label>
+        </div>
+        <div class="sv-side">
+          <div id="svRoadPane">
+            <div class="card" id="svStartCard">
+              <div class="card-head"><h2><i class="fas fa-flag"></i> เส้นสำรวจใหม่</h2></div>
+              <input class="inp" id="svName" placeholder="ชื่อถนน เช่น ซอยเทศบาล 5">
+              <div class="sv-fromto"><input class="inp" id="svFrom" placeholder="จาก (เช่น แยกตลาด)"><i class="fas fa-arrow-right"></i><input class="inp" id="svTo" placeholder="ถึง (เช่น วัดกลาง)"></div>
+              <button class="btn primary wide" id="svStart"><i class="fas fa-play"></i> เริ่มสำรวจ</button>
+            </div>
+            <div class="card" id="svActiveCard" hidden>
+              <div class="card-head"><h2 id="svActiveName">-</h2><span class="muted small" id="svActiveStat"></span></div>
+              <div class="sub-head">ชนิดผิวของช่วงถัดไป</div>
+              <div class="chips" id="svTypes" role="radiogroup" aria-label="ชนิดผิวถนน"></div>
+              <div class="sub-head">สภาพ</div>
+              <div class="chips" id="svConds" role="radiogroup" aria-label="สภาพถนน"></div>
+              <button class="sv-mark" id="svMark"><i class="fas fa-location-dot"></i> มาร์กจุดตรงนี้</button>
+              <div class="sv-actions">
+                <button class="btn sm" id="svUndo"><i class="fas fa-rotate-left"></i> ลบจุดล่าสุด</button>
+                <button class="btn sm" id="svCancel"><i class="fas fa-times"></i> ยกเลิก</button>
+                <button class="btn sm primary" id="svFinish"><i class="fas fa-check"></i> จบเส้น</button>
+              </div>
+              <div class="sub-head">จุดที่มาร์ก & ชนิดผิวแต่ละช่วง <span class="muted small">(แก้ย้อนหลังได้)</span></div>
+              <ol class="sv-points" id="svPoints"></ol>
+            </div>
+          </div>
+          <div id="svPolePane" hidden>
+            <div class="card">
+              <div class="card-head"><h2><i class="fas fa-lightbulb"></i> ปักหมุดเสาไฟ</h2></div>
+              <p class="hint">ยืนที่โคนเสาแล้วกดบันทึก — ตำแหน่งเสาจริงจะแทนที่จุดจำลองบนแดชบอร์ด</p>
+              <input class="inp" id="svPoleRoad" placeholder="ถนน / ซอย">
+              <div class="sv-fromto"><select class="inp" id="svPoleWatt"><option value="40">LED 40W</option><option value="60" selected>LED 60W</option><option value="100">LED 100W</option><option value="150">LED 150W</option><option value="36">ฟลูออเรสเซนต์ 36W</option></select>
+              <input class="inp" id="svPoleNote" placeholder="หมายเหตุ เช่น โคมเอียง"></div>
+              <button class="sv-mark" id="svPoleMark"><i class="fas fa-location-dot"></i> บันทึกเสาไฟตรงนี้</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2><i class="fas fa-database"></i> ข้อมูลที่บันทึกในเครื่องนี้</h2><span class="muted small" id="svCount"></span></div>
+            <ul class="sv-saved" id="svSaved"></ul>
+            <button class="btn wide" id="svExport"><i class="fas fa-file-export"></i> ส่งออก GeoJSON (นำเข้า PostGIS)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ ระบบของกองช่าง ============ -->
+    <section class="view" data-view="systems" hidden>
+      <div class="sys-intro card">
+        <h2><i class="fas fa-diagram-project"></i> พิมพ์เขียวระบบดิจิทัลของกองช่าง</h2>
+        <p>แกนกลางคือ <b>แผนที่ GIS เดียว</b> ที่ทุกระบบปักข้อมูลลงไป — ถนน เสาไฟ ท่อระบายน้ำ อาคาร งานซ่อม — และ <b>ใบงานเดียว</b> ที่รับเรื่องจากทุกช่องทาง
+          ใช้โครงสร้างเดียวกับระบบประปาอัจฉริยะ (LoRaWAN + ChirpStack + Node-RED + PostgreSQL/PostGIS บนเซิร์ฟเวอร์ของเทศบาล) เพื่อไม่ต้องลงทุนซ้ำ</p>
+        <div class="arch" id="arch"></div>
+      </div>
+      <div class="sys-phases" id="sysPhases"></div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/roads.js"></script>
+  <script src="js/survey.js"></script>
+  <script src="js/lights.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
