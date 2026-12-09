@@ -1,28 +1,21 @@
 /**
- * TKT Infra — ค่าตั้งต้นและข้อมูลตัวอย่างของแดชบอร์ดกองช่าง เทศบาลตำบลท่าคันโท
+ * TKT Infra — ค่าตั้งต้นของแดชบอร์ดกองช่าง เทศบาลตำบลท่าคันโท
  *
- * แหล่งข้อมูลถนน (เรียงตามความน่าเชื่อถือ):
- *   1. แอปสำรวจภาคสนาม (GPS)            → ยืนยันแล้ว
- *   2. เจ้าหน้าที่แก้ประเภทถนนบนแผนที่     → ยืนยันแล้ว
- *   3. OpenStreetMap (มีแท็ก surface)      → จาก OSM
- *   4. OpenStreetMap (ไม่มี surface)       → ประมาณการจากประเภทถนน ต้องสำรวจยืนยัน
- *   5. ข้อมูลสาธิต (เมื่อโหลด OSM ไม่ได้)    → ไม่ใช่ข้อมูลจริง
- *
- * หลอดไฟ: ตำแหน่งจากการสำรวจ GPS = จริง; นอกนั้นเป็นการจำลองวางตามแนวถนนจนกว่าจะติดตั้งตัวควบคุมจริง
+ * ไม่มีข้อมูลตัวอย่างอีกแล้ว — เริ่มจากว่าง แล้วเติมข้อมูลจริง:
+ *   ถนน    : แอปสำรวจภาคสนาม (GPS) · เจ้าหน้าที่แก้ชนิดผิวบนแผนที่ · (ทางเลือก) ดึงเส้นจาก OpenStreetMap = ประมาณการ
+ *   หลอดไฟ : ตำแหน่งเสาจากการสำรวจ GPS — สถานะ "ยังไม่เชื่อมตัวควบคุม" จนกว่าจะติดตั้งตัวควบคุมโคมจริง
+ *   ใบงาน/โครงการ : กรอกในหน้าของแต่ละเมนู
+ * ข้อมูลทั้งหมดเก็บใน localStorage ของเครื่องที่ใช้งาน (ยังไม่มี API ฝั่ง server)
  */
 window.TKT = window.TKT || {};
 
 TKT.config = {
   org: "กองช่าง เทศบาลตำบลท่าคันโท",
   province: "อ.ท่าคันโท จ.กาฬสินธุ์",
-  center: [16.8935, 103.2390],   // ใช้จุดเดียวกับระบบประปา — ควรเก็บพิกัดสำนักงานจริง
+  center: [16.937636, 103.238805],   // จุดเริ่มต้นแผนที่ (ผู้ใช้กำหนด) — เปิดมาแล้วอยู่ตรงนี้ ไม่ต้องลากกลับ
   zoom: 15,
   // กรอบพื้นที่ที่ดึงถนนจาก OpenStreetMap (S, W, N, E) — ปรับให้ครอบเขตเทศบาลจริง
-  bbox: [16.868, 103.212, 16.918, 103.266],
-  // รัศมี (ม.) จากใจกลางที่จำลองว่ามีหลอดไฟติดตั้ง
-  lightRadiusM: 1700,
-  lightSpacingM: 40,
-  maxSimLights: 1800,
+  bbox: [16.905, 103.205, 16.970, 103.272],
   tariffBahtPerKWh: 4.18
 };
 
@@ -45,18 +38,32 @@ TKT.lightStatus = {
   ok:      { label: "ปกติ",        color: "#3DDC84", icon: "fa-circle-check" },
   warn:    { label: "แจ้งเตือน",   color: "#FFC233", icon: "fa-triangle-exclamation" },
   fault:   { label: "เสีย / ดับ",  color: "#FF4D5E", icon: "fa-circle-xmark" },
-  offline: { label: "ขาดการติดต่อ", color: "#8B95A7", icon: "fa-plug-circle-xmark" }
+  offline: { label: "ขาดการติดต่อ", color: "#8B95A7", icon: "fa-plug-circle-xmark" },
+  // เสาที่ขึ้นทะเบียนจากการสำรวจ แต่ยังไม่มีตัวควบคุมโคม → ไม่รู้สถานะจริง (ไม่นับเป็นปกติ/ผิดปกติ)
+  unmonitored: { label: "ยังไม่เชื่อมตัวควบคุม", color: "#9AA8BD", icon: "fa-link-slash" }
 };
 
-// แผนที่ฐาน (ต่อยอดจากระบบประปา tkt-water-smart-system + เพิ่มโหมดกลางคืน)
+// แผนที่ฐาน — ใช้ Esri ทั้งหมด (ฟรี ไม่ต้องมีคีย์)
+//   ห้ามใช้ tile.openstreetmap.org ตรง ๆ: ตอบ 403 "Access blocked" เมื่อไม่มี Referer (เซิร์ฟเวอร์ตั้ง Referrer-Policy: same-origin)
+//   ห้ามใช้ CARTO: ต้องมี API key แล้ว
 TKT.baseMaps = {
   dark: {
     label: "โหมดกลางคืน",
-    // CARTO dark_all ต้องใช้ API key แล้ว (ขึ้น "API KEY REQUIRED") → ใช้ Esri Dark Gray (ฟรี ไม่ต้องมีคีย์) · ระดับซูมจริงมีถึง 16 ซูมเกินนั้นขยายภาพ
     layers: [
       ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, attribution: "Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors" }],
       ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16 }]
     ]
+  },
+  light: {
+    label: "เทาอ่อน",
+    layers: [
+      ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, attribution: "Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors" }],
+      ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16 }]
+    ]
+  },
+  street: {
+    label: "แผนที่ถนน",
+    layers: [["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 21, maxNativeZoom: 18, attribution: "Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors" }]]
   },
   hybrid: {
     label: "ดาวเทียม + ชื่อถนน",
@@ -69,28 +76,16 @@ TKT.baseMaps = {
   satellite: {
     label: "ดาวเทียม",
     layers: [["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" }]]
-  },
-  osm: {
-    label: "แผนที่ถนน",
-    layers: [["https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }]]
   }
 };
+// แผนที่ฐานตั้งต้นของแต่ละธีม (ผู้ใช้เลือกเองได้จากปุ่มชั้นแผนที่ — จำค่าที่เลือกไว้)
+TKT.themeBase = { dark: "dark", light: "street" };
 
 // ---------------------------------------------------------------------------
-// งานซ่อม / คำร้อง (ตัวอย่าง) — ทุกแหล่งรวมเป็นใบงานชุดเดียว
+// งานซ่อม / คำร้อง
 // ---------------------------------------------------------------------------
-TKT.workOrders = [
-  { id: "WO-2569-0412", title: "หลอดไฟดับ 3 ต้น หน้าโรงเรียน", cat: "light", source: "line", status: "doing", priority: "high", zone: "หมู่ 3", dLat: 0.0031, dLng: -0.0042, at: "2026-12-09T07:10:00", team: "ทีมไฟฟ้า A" },
-  { id: "WO-2569-0411", title: "หลุมบ่อผิวถนนลาดยาง กว้าง ~1 ม.", cat: "road", source: "line", status: "inspect", priority: "high", zone: "หมู่ 1", dLat: -0.0021, dLng: 0.0035, at: "2026-12-09T06:45:00", team: "ทีมโยธา" },
-  { id: "WO-2569-0410", title: "ท่อระบายน้ำอุดตัน น้ำท่วมขัง", cat: "drain", source: "staff", status: "new", priority: "med", zone: "หมู่ 5", dLat: 0.0052, dLng: 0.0061, at: "2026-12-08T17:20:00", team: "-" },
-  { id: "WO-2569-0409", title: "ไหล่ทางลูกรังทรุดตัวหลังฝนตก", cat: "road", source: "staff", status: "doing", priority: "med", zone: "หมู่ 7", dLat: -0.0081, dLng: -0.0072, at: "2026-12-08T09:00:00", team: "ทีมโยธา" },
-  { id: "WO-2569-0408", title: "ต้นไม้กิ่งบังโคมไฟ", cat: "light", source: "line", status: "new", priority: "low", zone: "หมู่ 2", dLat: 0.0012, dLng: 0.0079, at: "2026-12-08T08:15:00", team: "-" },
-  { id: "WO-2569-0407", title: "ขออนุญาตก่อสร้างอาคารพาณิชย์ 2 ชั้น", cat: "permit", source: "counter", status: "inspect", priority: "med", zone: "หมู่ 1", dLat: -0.0009, dLng: -0.0015, at: "2026-12-07T10:30:00", team: "นายช่างโยธา" },
-  { id: "WO-2569-0406", title: "ฝาท่อระบายน้ำแตก เสี่ยงอันตราย", cat: "drain", source: "line", status: "done", priority: "high", zone: "หมู่ 4", dLat: 0.0041, dLng: -0.0011, at: "2026-12-06T14:00:00", team: "ทีมโยธา" },
-  { id: "WO-2569-0405", title: "ป้ายจราจรล้ม หน้าตลาดสด", cat: "road", source: "staff", status: "done", priority: "med", zone: "หมู่ 1", dLat: -0.0002, dLng: 0.0009, at: "2026-12-05T16:40:00", team: "ทีมโยธา" },
-  { id: "WO-2569-0404", title: "เปลี่ยนโคมไฟ LED ซอย 4", cat: "light", source: "sensor", status: "done", priority: "med", zone: "หมู่ 6", dLat: 0.0068, dLng: 0.0021, at: "2026-12-05T08:00:00", team: "ทีมไฟฟ้า B" },
-  { id: "WO-2569-0403", title: "ซ่อมผิวถนนคอนกรีตแตกร้าว", cat: "road", source: "staff", status: "done", priority: "low", zone: "หมู่ 8", dLat: -0.0055, dLng: 0.0049, at: "2026-12-03T09:30:00", team: "ทีมโยธา" }
-];
+// ใบงานเก็บใน localStorage (โหลดใน app.js) — เริ่มว่าง
+TKT.workOrders = [];
 
 TKT.woCats = {
   light:  { label: "ไฟฟ้าสาธารณะ", icon: "fa-lightbulb" },
@@ -101,7 +96,6 @@ TKT.woCats = {
 TKT.woSources = {
   line: { label: "LINE OA", icon: "fa-brands fa-line" },
   staff: { label: "เจ้าหน้าที่", icon: "fa-solid fa-helmet-safety" },
-  sensor: { label: "ระบบอัตโนมัติ", icon: "fa-solid fa-microchip" },
   counter: { label: "เคาน์เตอร์", icon: "fa-solid fa-building-user" }
 };
 TKT.woStatus = {
@@ -112,14 +106,9 @@ TKT.woStatus = {
 };
 
 // ---------------------------------------------------------------------------
-// โครงการก่อสร้าง (ตัวอย่าง)
+// โครงการก่อสร้าง — เก็บใน localStorage (โหลดใน app.js) เริ่มว่าง
 // ---------------------------------------------------------------------------
-TKT.projects = [
-  { id: "PJ-69-01", name: "ก่อสร้างถนน คสล. สายบ้านนาตาล–หนองบัว", type: "concrete", lengthKm: 1.2, budget: 2450000, spent: 1590000, progress: 65, contractor: "หจก. ท่าคันโทการโยธา", due: "2027-01-20", status: "ontrack" },
-  { id: "PJ-69-02", name: "ปรับปรุงผิวจราจรแอสฟัลต์ติก ถนนเทศบาล 3", type: "asphalt", lengthKm: 0.85, budget: 1870000, spent: 1530000, progress: 82, contractor: "บจก. อีสานแอสฟัลท์", due: "2026-12-25", status: "ontrack" },
-  { id: "PJ-69-03", name: "ซ่อมแซมถนนลูกรังเพื่อการเกษตร หมู่ 7", type: "laterite", lengthKm: 2.4, budget: 480000, spent: 120000, progress: 25, contractor: "ดำเนินการเอง (กองช่าง)", due: "2026-12-31", status: "late" },
-  { id: "PJ-69-04", name: "ติดตั้งโคมไฟ LED อัจฉริยะ เฟส 2 (220 ต้น)", type: "light", lengthKm: 0, budget: 3300000, spent: 0, progress: 0, contractor: "รอประกาศ e-bidding", due: "2027-05-30", status: "planned" }
-];
+TKT.projects = [];
 
 // ---------------------------------------------------------------------------
 // ระบบที่กองช่างควรมี (ใช้แสดงในหน้า "สถาปัตยกรรมระบบ" — รายละเอียดเต็มใน docs/systems-design.md)

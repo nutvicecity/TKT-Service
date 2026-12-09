@@ -8,12 +8,22 @@
   const hhmm = d => d.toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
   const ago = d => { const s = (Date.now() - new Date(d)) / 1000; return s < 60 ? "เมื่อสักครู่" : s < 3600 ? `${Math.floor(s / 60)} นาทีที่แล้ว` : s < 86400 ? `${Math.floor(s / 3600)} ชม.ที่แล้ว` : `${Math.floor(s / 86400)} วันที่แล้ว`; };
   const C = TKT.config;
-  const woLatLng = w => w.lat != null ? [w.lat, w.lng] : [C.center[0] + w.dLat, C.center[1] + w.dLng];
-
   TKT.toast = msg => {
     const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
     $("toasts").appendChild(t); setTimeout(() => t.remove(), 4200);
   };
+  const woLatLng = w => (w.lat != null && w.lng != null) ? [w.lat, w.lng] : null;
+
+  // ---------- ที่เก็บข้อมูลในเครื่อง (ใบงาน / โครงการ) — เริ่มว่าง ----------
+  const WO_KEY = "tkt.infra.wo.v1", PJ_KEY = "tkt.infra.pj.v1", BASE_KEY = "tkt.infra.basemap.v1", THEME_KEY = "tkt.infra.theme.v1";
+  const readJSON = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; } };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { TKT.toast("บันทึกในเครื่องไม่ได้ (พื้นที่เก็บข้อมูลเต็ม/โหมดส่วนตัว)"); return false; } };
+  TKT.workOrders = readJSON(WO_KEY, []);
+  TKT.projects = readJSON(PJ_KEY, []);
+  const saveWO = () => writeJSON(WO_KEY, TKT.workOrders);
+  const savePJ = () => writeJSON(PJ_KEY, TKT.projects);
+  const parseLatLng = s => { const m = String(s || "").match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if (!m) return null; const a = +m[1], b = +m[2]; return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : null; };
+
 
   const state = {
     view: "overview",
@@ -21,20 +31,60 @@
     localOnly: true,
     lightSt: new Set(Object.keys(TKT.lightStatus)),
     showRoads: true, showLights: true, showWO: true,
-    ltFilter: "bad"
+    ltFilter: "all",
+    baseKey: null
   };
+
+  // ===========================================================================
+  // ธีม สว่าง / มืด / ตามเครื่อง
+  // ===========================================================================
+  const themePref = () => { const p = localStorage.getItem(THEME_KEY); return p === "light" || p === "auto" ? p : "dark"; };
+  const themeNow = pref => pref === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : pref;
+  function applyTheme(pref, fromUser) {
+    const th = themeNow(pref);
+    document.documentElement.dataset.theme = th;
+    const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = th === "light" ? "#EEF2F8" : "#060a14";
+    document.querySelectorAll("#themeSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themePref === pref)));
+    if (typeof setBaseForTheme === "function") setBaseForTheme(th, fromUser);
+    if (typeof drawRoads === "function" && map) { drawRoads(); drawLights(); }
+  }
+  document.querySelectorAll("#themeSeg button").forEach(b => b.addEventListener("click", () => {
+    try { localStorage.setItem(THEME_KEY, b.dataset.themePref); } catch (e) { /* ignore */ }
+    applyTheme(b.dataset.themePref, true);
+  }));
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (themePref() === "auto") applyTheme("auto", true); });
 
   // ===========================================================================
   // แผนที่หลัก (ใช้ร่วมระหว่าง "ศูนย์ควบคุม" และ "แผนที่ GIS" โดยย้าย element ไปวางในช่องของหน้านั้น)
   // ===========================================================================
   let map, layers = {}, badgeEl;
+  const baseGroups = {};
+  const THEME_MAPS = ["dark", "light", "street"];
+  function setBaseForTheme(th, fromUser) {
+    if (!map || !baseGroups.dark) return;
+    const saved = localStorage.getItem(BASE_KEY);
+    if (saved && baseGroups[saved] && !THEME_MAPS.includes(saved)) return;   // ผู้ใช้เลือกดาวเทียมไว้ → คงไว้
+    const want = TKT.themeBase[th] || "dark";
+    if (state.baseKey === want || !fromUser && state.baseKey && !THEME_MAPS.includes(state.baseKey)) return;
+    if (state.baseKey && baseGroups[state.baseKey]) map.removeLayer(baseGroups[state.baseKey]);
+    baseGroups[want].addTo(map); state.baseKey = want;
+  }
   function initMap() {
     const el = document.createElement("div"); el.id = "map"; $("slotOverview").appendChild(el);
     map = L.map(el, { zoomControl: false, preferCanvas: true }).setView(C.center, C.zoom);
     L.control.zoom({ position: "bottomleft" }).addTo(map);
     const base = {};
-    Object.values(TKT.baseMaps).forEach(b => { base[b.label] = L.layerGroup(b.layers.map(([u, o]) => L.tileLayer(u, o))); });
-    base[TKT.baseMaps.dark.label].addTo(map);
+    Object.entries(TKT.baseMaps).forEach(([k, b]) => { base[b.label] = baseGroups[k] = L.layerGroup(b.layers.map(([u, o]) => L.tileLayer(u, o))); });
+    const saved = localStorage.getItem(BASE_KEY);
+    state.baseKey = baseGroups[saved] && !THEME_MAPS.includes(saved) ? saved : TKT.themeBase[document.documentElement.dataset.theme] || "dark";
+    baseGroups[state.baseKey].addTo(map);
+    map.on("baselayerchange", e => {
+      const k = Object.keys(TKT.baseMaps).find(x => TKT.baseMaps[x].label === e.name);
+      if (!k) return;
+      state.baseKey = k;
+      // แผนที่ที่เป็นของธีม (มืด/เทาอ่อน/ถนน) ไม่จำ — ให้ตามธีมต่อ · ดาวเทียมจำไว้
+      try { THEME_MAPS.includes(k) ? localStorage.removeItem(BASE_KEY) : localStorage.setItem(BASE_KEY, k); } catch (err) { /* ignore */ }
+    });
     layers.roads = L.layerGroup().addTo(map);
     layers.lights = L.layerGroup().addTo(map);
     layers.wo = L.layerGroup().addTo(map);
@@ -67,11 +117,12 @@
   function drawWO() {
     layers.wo.clearLayers();
     if (!state.showWO) return;
-    TKT.workOrders.filter(w => w.status !== "done").forEach(w => {
-      L.marker(woLatLng(w), { icon: L.divIcon({ className: "", html: `<div class="wo-pin"><i class="fas ${TKT.woCats[w.cat].icon}"></i></div>`, iconSize: [28, 28], iconAnchor: [14, 28] }) })
-        .addTo(layers.wo).bindPopup(`<div class="pop"><h3><i class="fas ${TKT.woCats[w.cat].icon}" style="color:#9C8CFF"></i>${esc(w.title)}</h3>
-          <dl><dt>เลขที่</dt><dd>${w.id}</dd><dt>สถานะ</dt><dd>${TKT.woStatus[w.status].label}</dd><dt>แหล่งที่มา</dt><dd>${TKT.woSources[w.source].label}</dd>
-          <dt>พื้นที่</dt><dd>${esc(w.zone)}</dd><dt>ผู้รับผิดชอบ</dt><dd>${esc(w.team)}</dd><dt>แจ้งเมื่อ</dt><dd>${ago(w.at)}</dd></dl></div>`);
+    TKT.workOrders.filter(w => w.status !== "done" && woLatLng(w)).forEach(w => {
+      const cat = TKT.woCats[w.cat] || TKT.woCats.road;
+      L.marker(woLatLng(w), { icon: L.divIcon({ className: "", html: `<div class="wo-pin"><i class="fas ${cat.icon}"></i></div>`, iconSize: [28, 28], iconAnchor: [14, 28] }) })
+        .addTo(layers.wo).bindPopup(`<div class="pop"><h3><i class="fas ${cat.icon}" style="color:#9C8CFF"></i>${esc(w.title)}</h3>
+          <dl><dt>เลขที่</dt><dd>${esc(w.id)}</dd><dt>สถานะ</dt><dd>${TKT.woStatus[w.status].label}</dd><dt>แหล่งที่มา</dt><dd>${(TKT.woSources[w.source] || TKT.woSources.staff).label}</dd>
+          <dt>พื้นที่</dt><dd>${esc(w.zone || "-")}</dd><dt>ผู้รับผิดชอบ</dt><dd>${esc(w.team || "-")}</dd><dt>แจ้งเมื่อ</dt><dd>${ago(w.at)}</dd></dl></div>`);
     });
   }
   function updateBadge() {
@@ -104,23 +155,21 @@
 
   // ---------- Popup หลอดไฟ ----------
   function lightHtml(l) {
-    const s = TKT.lightStatus[l.status], lvl = TKT.Lights.levelOf(l);
-    return `<div class="pop" data-light="${l.id}">
-      <h3><i class="fas fa-lightbulb" style="color:${lvl > 0 ? "#FFE29A" : "#8B95A7"}"></i>${l.id} ${l.real ? '<span class="tag">สำรวจ GPS</span>' : '<span class="tag">จำลอง</span>'}</h3>
+    const s = TKT.lightStatus[l.status] || TKT.lightStatus.unmonitored, lvl = TKT.Lights.levelOf(l);
+    const mon = l.status !== "unmonitored";
+    return `<div class="pop" data-light="${esc(l.id)}">
+      <h3><i class="fas fa-lightbulb" style="color:${lvl > 0 ? "#FFD25E" : "#8B95A7"}"></i>${esc(l.id)} <span class="tag">สำรวจ GPS</span></h3>
       <dl>
         <dt>สถานะ</dt><dd><span class="st" style="--c:${s.color}"><i class="fas ${s.icon}"></i>${s.label}</span>${l.reason ? ` · ${esc(l.reason)}` : ""}</dd>
-        <dt>ขณะนี้</dt><dd>${lvl > 0 ? `ติด ${Math.round(lvl * 100)}%` : "ดับ/ปิด"} · โหมด ${({ auto: "อัตโนมัติ", on: "สั่งเปิด", off: "สั่งปิด" })[l.mode]}</dd>
-        <dt>ถนน</dt><dd>${esc(l.road)} (${l.zone})</dd>
-        <dt>โคม</dt><dd>LED ${l.watt}W · ใช้งาน ${fmt(l.burnH)} ชม.</dd>
-        <dt>สัญญาณ</dt><dd>LoRaWAN ${l.rssi} dBm · ${ago(l.lastSeen)}</dd>
+        ${mon ? `<dt>ขณะนี้</dt><dd>${lvl > 0 ? `ติด ${Math.round(lvl * 100)}%` : "ดับ/ปิด"}</dd>` : ""}
+        <dt>ถนน</dt><dd>${esc(l.road)}${l.zone && l.zone !== "-" ? ` (${esc(l.zone)})` : ""}</dd>
+        <dt>โคม</dt><dd>LED ${Number(l.watt) || 0}W${l.burnH != null ? ` · ใช้งาน ${fmt(l.burnH)} ชม.` : ""}</dd>
+        ${l.rssi != null ? `<dt>สัญญาณ</dt><dd>LoRaWAN ${l.rssi} dBm${l.lastSeen ? ` · ${ago(l.lastSeen)}` : ""}</dd>` : ""}
+        ${l.note ? `<dt>หมายเหตุ</dt><dd>${esc(l.note)}</dd>` : ""}
         <dt>พิกัด</dt><dd>${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}</dd>
       </dl>
       <div class="row">
-        <button class="btn sm" data-lact="on" data-id="${l.id}"><i class="fas fa-power-off"></i> เปิด</button>
-        <button class="btn sm" data-lact="dim" data-id="${l.id}"><i class="fas fa-circle-half-stroke"></i> 50%</button>
-        <button class="btn sm" data-lact="off" data-id="${l.id}"><i class="fas fa-moon"></i> ปิด</button>
-        <button class="btn sm" data-lact="auto" data-id="${l.id}"><i class="fas fa-wand-magic-sparkles"></i> อัตโนมัติ</button>
-        <button class="btn sm primary" data-lact="wo" data-id="${l.id}"><i class="fas fa-screwdriver-wrench"></i> สร้างใบงาน</button>
+        <button class="btn sm primary" data-lact="wo" data-id="${esc(l.id)}"><i class="fas fa-screwdriver-wrench"></i> สร้างใบงาน</button>
       </div></div>`;
   }
   let lightPopup = null;
@@ -136,16 +185,14 @@
   document.addEventListener("click", e => {
     const la = e.target.closest("[data-lact]");
     if (la) {
-      const id = la.dataset.id, act = la.dataset.lact;
-      if (act === "wo") {
+      const id = la.dataset.id;
+      if (la.dataset.lact === "wo") {
         const l = TKT.Lights.get(id);
-        TKT.workOrders.unshift({ id: "WO-" + Date.now().toString(36).toUpperCase(), title: `ตรวจสอบโคม ${id} (${l.reason || "แจ้งจากศูนย์ควบคุม"})`, cat: "light", source: "staff", status: "new", priority: "med", zone: l.zone, lat: l.lat, lng: l.lng, at: new Date().toISOString(), team: "-" });
-        TKT.toast(`สร้างใบงานสำหรับ ${id} แล้ว`); renderWork(); drawWO();
-      } else {
-        TKT.Lights.command([id], act === "dim" ? "on" : act, act === "dim" ? 50 : act === "on" ? 100 : null);
-        TKT.toast(`ส่งคำสั่งไปยัง ${id} แล้ว (จำลอง)`);
+        if (l) {
+          addWorkOrder({ title: `ตรวจสอบเสาไฟ ${id}${l.reason ? " (" + l.reason + ")" : ""}`, cat: "light", source: "staff", priority: "med", zone: l.zone === "-" ? "" : l.zone, lat: l.lat, lng: l.lng });
+          TKT.toast(`สร้างใบงานสำหรับ ${id} แล้ว`); map.closePopup();
+        }
       }
-      if (lightPopup && map.hasLayer(lightPopup)) lightPopup.setContent(lightHtml(TKT.Lights.get(id)));
       return;
     }
     const ra = e.target.closest("[data-ract]");
@@ -225,19 +272,18 @@
   function renderLightKPI() {
     const c = TKT.Lights.counts(), av = TKT.Lights.availability();
     $("kLights").textContent = fmt(c.total);
-    $("kAvail").textContent = av.toFixed(1) + "%";
-    $("kLit").textContent = fmt(c.lit);
+    $("kAvailPill").className = "pill " + (av == null ? "off" : "ok");
+    $("kAvailPill").innerHTML = av == null
+      ? `<i class="fas fa-link-slash"></i> ยังไม่เชื่อมตัวควบคุม ${c.total ? fmt(c.total) + " ดวง" : ""}`
+      : `<i class="fas fa-circle-check"></i> พร้อมใช้ <b>${av.toFixed(1)}%</b>`;
+    $("kLit").textContent = c.monitored ? fmt(c.lit) : "—";
     const now = new Date(), s = TKT.Lights.sunTimes(now, C.center[0], C.center[1]), sc = TKT.Lights.schedule();
     const onAt = new Date(s.sunset.getTime() + sc.onOffsetMin * 60000);
-    $("kLitNote").textContent = c.lit ? `หรี่ ${sc.dimLevel}% ช่วง ${sc.dimFrom}–${sc.dimTo} น.` : `เปิดอัตโนมัติ ${hhmm(onAt)} น. (ตก ${hhmm(s.sunset)})`;
-    TKT.Charts.ring($("ringSvg"), av, "พร้อมใช้งาน");
-    $("statusList").innerHTML = Object.entries(TKT.lightStatus).map(([k, s]) => `<li><i class="fas ${s.icon}" style="color:${s.color}"></i>${s.label}<b>${fmt(c[k])}</b></li>`).join("");
+    $("kLitNote").textContent = !c.monitored ? "ยังไม่มีเสาที่เชื่อมตัวควบคุมโคม" : c.lit ? `หรี่ ${sc.dimLevel}% ช่วง ${sc.dimFrom}–${sc.dimTo} น.` : `เปิดอัตโนมัติ ${hhmm(onAt)} น. (ตก ${hhmm(s.sunset)})`;
+    TKT.Charts.ring($("ringSvg"), av, av == null ? "ยังไม่เชื่อมระบบ" : "พร้อมใช้งาน");
+    $("statusList").innerHTML = Object.entries(TKT.lightStatus).map(([k, s]) => `<li><i class="fas ${s.icon}" style="color:${s.color}"></i>${s.label}<b>${fmt(c[k] || 0)}</b></li>`).join("");
     const bad = c.fault + c.offline;
     $("navFault").textContent = bad || ""; $("navFault").toggleAttribute("data-zero", !bad);
-  }
-
-  function renderSpark() {
-    TKT.Charts.spark($("spark7"), TKT.Lights.history7().map(d => ({ x: d.date.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "narrow" }), v: d.pct, label: d.date.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", weekday: "long", day: "numeric", month: "short" }) })));
   }
 
   function alertItem(a) {
@@ -247,34 +293,44 @@
   }
   function renderAlerts() {
     const a = TKT.Lights.alerts();
-    $("alertsOv").innerHTML = a.slice(0, 8).map(alertItem).join("") || `<li>ไม่มีเหตุการณ์</li>`;
-    if (state.view === "lights") $("alertsLt").innerHTML = a.map(alertItem).join("");
+    const none = `<li class="empty-li">ยังไม่มีเหตุการณ์ — จะแสดงเมื่อเชื่อมตัวควบคุมโคมไฟเข้าระบบ</li>`;
+    $("alertsOv").innerHTML = a.slice(0, 8).map(alertItem).join("") || none;
+    if (state.view === "lights") $("alertsLt").innerHTML = a.map(alertItem).join("") || none;
   }
 
   function renderEnergy(id) {
     const el = $(id); if (!el || el.offsetParent === null) return;
     const p = TKT.Lights.energyProfile();
+    if (!p.poles) {
+      el.innerHTML = `<div class="empty">ยังไม่มีเสาไฟในทะเบียน — เพิ่มได้ที่เมนู “สำรวจภาคสนาม” → ปักหมุดเสาไฟ</div>`;
+      $("kSaved").textContent = "0"; $("kSavedNote").textContent = "ประมาณการจากทะเบียนเสา · ยังไม่มีเสา";
+      if (id === "energyLt") $("energySum").innerHTML = "";
+      return;
+    }
     TKT.Charts.area(el, p.hours.map(h => ({ x: String(h.h).padStart(2, "0"), label: `${String(h.h).padStart(2, "0")}:00–${String((h.h + 1) % 24).padStart(2, "0")}:00`, actual: h.actual, full: h.full })),
       [{ key: "full", label: "ถ้าเปิดเต็ม 100% ทั้งคืน", color: "#8B95A7", dash: "4 4" }, { key: "actual", label: "ตามตาราง (หรี่ไฟช่วงดึก)", color: "#2BD9FE", fill: true }], { unit: "kWh", every: 3 });
     $("kSaved").textContent = fmt(p.saved, 0);
-    $("kSavedNote").textContent = `≈ ฿${fmt(p.savedBaht)} / คืน · ฿${fmt(p.savedBaht * 365 / 1000, 0)}K / ปี`;
-    if (id === "energyLt") $("energySum").innerHTML = `<div><b>${fmt(p.actual, 0)}</b><span>kWh ต่อคืน (ตามตาราง)</span></div><div><b>${fmt(p.saved, 0)}</b><span>kWh ประหยัดได้ / คืน</span></div><div><b>฿${fmt(p.savedBaht * 30)}</b><span>ประหยัดต่อเดือน (${C.tariffBahtPerKWh} บ./หน่วย)</span></div>`;
+    $("kSavedNote").textContent = `ประมาณการ ≈ ฿${fmt(p.savedBaht)} / คืน · จากเสา ${fmt(p.poles)} ต้น`;
+    if (id === "energyLt") $("energySum").innerHTML = `<div><b>${fmt(p.actual, 0)}</b><span>kWh ต่อคืน (ประมาณการตามตาราง)</span></div><div><b>${fmt(p.saved, 0)}</b><span>kWh ประหยัดได้ / คืน</span></div><div><b>฿${fmt(p.savedBaht * 30)}</b><span>ประหยัดต่อเดือน (${C.tariffBahtPerKWh} บ./หน่วย)</span></div>`;
   }
 
   function renderWOmini() {
     const by = s => TKT.workOrders.filter(w => w.status === s).length;
-    $("woMini").innerHTML = `<div class="wo-stat">${Object.entries(TKT.woStatus).map(([k, v]) => `<div><b>${by(k)}</b><span>${v.label}</span></div>`).join("")}</div>` +
-      TKT.workOrders.filter(w => w.status !== "done").slice(0, 3).map(w => `<div class="wo-item"><i class="fas ${TKT.woCats[w.cat].icon}"></i><div>${esc(w.title)}<small>${w.zone} · ${TKT.woStatus[w.status].label} · ${ago(w.at)}</small></div></div>`).join("");
     const open = TKT.workOrders.filter(w => w.status !== "done");
+    $("woMini").innerHTML = `<div class="wo-stat">${Object.entries(TKT.woStatus).map(([k, v]) => `<div><b>${by(k)}</b><span>${v.label}</span></div>`).join("")}</div>` +
+      (open.length ? open.slice(0, 3).map(w => `<div class="wo-item"><i class="fas ${(TKT.woCats[w.cat] || TKT.woCats.road).icon}"></i><div>${esc(w.title)}<small>${esc(w.zone || "-")} · ${TKT.woStatus[w.status].label} · ${ago(w.at)}</small></div></div>`).join("")
+        : `<div class="empty sm">ยังไม่มีใบงาน — เพิ่มที่เมนู “งานซ่อม & คำร้อง”</div>`);
     $("kWO").textContent = open.length;
-    $("kWONote").textContent = `ด่วน ${open.filter(w => w.priority === "high").length} · จาก LINE ${open.filter(w => w.source === "line").length} · อัตโนมัติ ${open.filter(w => w.source === "sensor").length}`;
+    $("kWONote").textContent = open.length ? `ด่วน ${open.filter(w => w.priority === "high").length} · จาก LINE ${open.filter(w => w.source === "line").length} · เคาน์เตอร์ ${open.filter(w => w.source === "counter").length}` : "ไม่มีงานค้าง";
     $("navWork").textContent = open.length || ""; $("navWork").toggleAttribute("data-zero", !open.length);
   }
 
   function renderPJmini() {
-    $("pjMini").innerHTML = TKT.projects.filter(p => p.status !== "planned").map(p => `<div class="pj-row"><div class="pj-top"><span>${esc(p.name)}</span><b>${p.progress}%</b></div>
-      <div class="pbar ${p.status === "late" ? "late" : ""}"><span style="width:${p.progress}%"></span></div>
-      <small class="muted">กำหนดเสร็จ ${new Date(p.due).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" })}${p.status === "late" ? " · ล่าช้ากว่าแผน" : ""}</small></div>`).join("");
+    const run = TKT.projects.filter(p => p.status !== "planned" && p.status !== "done");
+    $("pjMini").innerHTML = run.map(p => `<div class="pj-row"><div class="pj-top"><span>${esc(p.name)}</span><b>${Number(p.progress) || 0}%</b></div>
+      <div class="pbar ${p.status === "late" ? "late" : ""}"><span style="width:${Math.max(0, Math.min(100, Number(p.progress) || 0))}%"></span></div>
+      <small class="muted">${p.due ? "กำหนดเสร็จ " + new Date(p.due).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" }) : "ไม่ระบุกำหนดเสร็จ"}${p.status === "late" ? " · ล่าช้ากว่าแผน" : ""}</small></div>`).join("")
+      || `<div class="empty sm">ยังไม่มีโครงการที่กำลังดำเนินการ — เพิ่มที่เมนู “โครงการก่อสร้าง”</div>`;
   }
 
   // ===========================================================================
@@ -288,12 +344,14 @@
     $("fLights").innerHTML = Object.entries(TKT.lightStatus).map(([k, s]) => `<label class="filter"><input type="checkbox" data-fl="${k}" ${state.lightSt.has(k) ? "checked" : ""}>
       <i class="fas ${s.icon}" style="color:${s.color}"></i>${s.label}<b>${fmt(c[k])}</b></label>`).join("");
     const mode = TKT.Roads.mode();
+    const nSurvey = TKT.Survey.roadFeatures().length;
     $("srcInfo").innerHTML = mode === "osm"
-      ? `<b>OpenStreetMap</b> ดึงเมื่อ ${new Date(TKT.Roads.fetchedAt()).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}<br>ถนนทั้งหมด ${fmt(TKT.Roads.all().length)} เส้น · สำรวจ GPS ${fmt(TKT.Survey.roadFeatures().length)} ช่วง`
-      : `<b style="color:#FFD27A">ข้อมูลสาธิต</b> — เส้นถนนยังไม่ใช่ของจริง กดปุ่มด้านล่างเพื่อดึงเส้นถนนจริงของท่าคันโท`;
+      ? `<b>OpenStreetMap</b> ดึงเมื่อ ${new Date(TKT.Roads.fetchedAt()).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}<br>ถนนทั้งหมด ${fmt(TKT.Roads.all().length)} เส้น · สำรวจ GPS ${fmt(nSurvey)} ช่วง`
+      : `<b>ข้อมูลจริงเท่านั้น</b> — ตอนนี้มีถนนที่สำรวจด้วย GPS ${fmt(nSurvey)} ช่วง<br>เริ่มสำรวจที่เมนู “สำรวจภาคสนาม” (ปุ่มด้านล่างเป็นทางเลือก: ดึงเส้นจาก OSM เป็นฐานก่อน)`;
+    $("btnOSMClear").hidden = mode !== "osm";
     const dm = $("dataMode");
-    dm.className = "data-mode " + mode;
-    dm.innerHTML = mode === "osm" ? '<i class="fas fa-database"></i> ถนนจาก OpenStreetMap · ไฟจำลอง' : '<i class="fas fa-flask"></i> โหมดสาธิต';
+    dm.className = "data-mode osm";
+    dm.innerHTML = mode === "osm" ? '<i class="fas fa-database"></i> สำรวจ GPS + OSM (ประมาณการ)' : '<i class="fas fa-satellite-dish"></i> ข้อมูลจริง';
   }
   $("fTypes").addEventListener("change", e => { const k = e.target.dataset.ft; if (!k) return; e.target.checked ? state.types.add(k) : state.types.delete(k); drawRoads(); updateBadge(); });
   $("fLights").addEventListener("change", e => { const k = e.target.dataset.fl; if (!k) return; e.target.checked ? state.lightSt.add(k) : state.lightSt.delete(k); drawLights(); });
@@ -327,16 +385,19 @@
   }
 
   $("btnOSM").addEventListener("click", () => importOSM(false));
+  $("btnOSMClear").addEventListener("click", () => {
+    if (!confirm("ล้างเส้นถนนที่ดึงจาก OpenStreetMap ออก?\n(ถนนที่สำรวจด้วย GPS และที่เจ้าหน้าที่แก้ไว้ไม่ถูกลบ)")) return;
+    TKT.Roads.clearOSM(); TKT.toast("ล้างเส้นถนนจาก OpenStreetMap แล้ว");
+  });
   async function importOSM(silent) {
     const b = $("btnOSM"); b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังดึงข้อมูล…';
     try {
       const n = await TKT.Roads.importOSM();
-      TKT.Lights.build();
-      TKT.toast(`ดึงเส้นถนนจาก OpenStreetMap ${fmt(n)} เส้นแล้ว — วางตำแหน่งไฟจำลองใหม่ตามถนนจริง`);
+      TKT.toast(`ดึงเส้นถนนจาก OpenStreetMap ${fmt(n)} เส้นแล้ว (ชนิดผิวส่วนใหญ่เป็นประมาณการ — ควรสำรวจยืนยัน)`);
     } catch (e) {
-      if (!silent) TKT.toast("ดึงข้อมูล OpenStreetMap ไม่สำเร็จ (" + e.message + ") — ใช้ข้อมูลสาธิตต่อ");
+      if (!silent) TKT.toast("ดึงข้อมูล OpenStreetMap ไม่สำเร็จ (" + e.message + ")");
     } finally {
-      b.disabled = false; b.innerHTML = '<i class="fas fa-cloud-arrow-down"></i> ดึงเส้นถนนจริงจาก OpenStreetMap';
+      b.disabled = false; b.innerHTML = '<i class="fas fa-cloud-arrow-down"></i> ดึงเส้นถนนจาก OpenStreetMap (ทางเลือก)';
     }
   }
 
@@ -350,13 +411,6 @@
     ["sOn", "sOff", "sDimFrom", "sDimTo"].forEach(id => $(id).addEventListener("change", upd));
     $("sDim").addEventListener("input", () => { $("sDimVal").textContent = $("sDim").value + "%"; });
     $("sDim").addEventListener("change", upd);
-    for (let i = 1; i <= 8; i++) $("cmdZone").insertAdjacentHTML("beforeend", `<option value="หมู่ ${i}">หมู่ ${i}</option>`);
-    document.querySelectorAll("[data-cmd]").forEach(b => b.addEventListener("click", () => {
-      const z = $("cmdZone").value, cmd = b.dataset.cmd;
-      const ids = TKT.Lights.all().filter(l => z === "all" || l.zone === z).map(l => l.id);
-      TKT.Lights.command(ids, cmd === "dim" ? "on" : cmd, cmd === "dim" ? 50 : cmd === "on" ? 100 : null);
-      TKT.toast(`ส่งคำสั่งไปยัง ${fmt(ids.length)} ดวง (${z === "all" ? "ทุกหมู่บ้าน" : z}) แล้ว`);
-    }));
     $("ltFilter").addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       state.ltFilter = b.dataset.f;
@@ -373,15 +427,15 @@
       <span class="muted">คำนวณเวลาพระอาทิตย์ตก/ขึ้นจากพิกัดท่าคันโทอัตโนมัติทุกวัน — ไม่ต้องตั้ง timer ใหม่ตามฤดูกาล</span>`;
   }
   function renderLightTable() {
-    const f = state.ltFilter;
-    const rows = TKT.Lights.all().filter(l => f === "bad" ? l.status !== "ok" : l.status === f)
-      .sort((a, b) => ["fault", "offline", "warn", "ok"].indexOf(a.status) - ["fault", "offline", "warn", "ok"].indexOf(b.status));
+    const f = state.ltFilter, BAD = ["fault", "offline", "warn"], ORDER = ["fault", "offline", "warn", "unmonitored", "ok"];
+    const rows = TKT.Lights.all().filter(l => f === "all" ? true : f === "bad" ? BAD.includes(l.status) : l.status === f)
+      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
     $("ltTable").querySelector("tbody").innerHTML = rows.slice(0, 300).map(l => {
-      const s = TKT.lightStatus[l.status];
-      return `<tr><td class="mono">${l.id}</td><td><span class="st" style="--c:${s.color}"><i class="fas ${s.icon}"></i>${s.label}</span></td><td>${esc(l.reason)}</td>
-        <td>${esc(l.road)}</td><td>${l.zone}</td><td class="num">${l.watt}</td><td class="num">${l.rssi} dBm</td><td>${ago(l.lastSeen)}</td>
-        <td><button class="icon-btn" data-focus-light="${l.id}" aria-label="ดูบนแผนที่"><i class="fas fa-location-crosshairs"></i></button></td></tr>`;
-    }).join("") || `<tr><td colspan="9" class="muted">ไม่มีรายการ</td></tr>`;
+      const s = TKT.lightStatus[l.status] || TKT.lightStatus.unmonitored;
+      return `<tr><td class="mono">${esc(l.id)}</td><td><span class="st" style="--c:${s.color}"><i class="fas ${s.icon}"></i>${s.label}</span></td><td>${esc(l.reason || (l.status === "unmonitored" ? "ยังไม่ติดตั้งตัวควบคุม" : ""))}</td>
+        <td>${esc(l.road)}</td><td>${esc(l.zone || "-")}</td><td class="num">${Number(l.watt) || 0}</td><td class="num">${l.rssi != null ? l.rssi + " dBm" : "-"}</td><td>${l.lastSeen ? ago(l.lastSeen) : "-"}</td>
+        <td><button class="icon-btn" data-focus-light="${esc(l.id)}" aria-label="ดูบนแผนที่"><i class="fas fa-location-crosshairs"></i></button></td></tr>`;
+    }).join("") || `<tr><td colspan="9" class="muted">${TKT.Lights.all().length ? "ไม่มีรายการในตัวกรองนี้" : "ยังไม่มีเสาไฟในทะเบียน — เพิ่มได้ที่เมนู “สำรวจภาคสนาม” → ปักหมุดเสาไฟ"}</td></tr>`;
   }
   function renderLightsView() { renderSchedToday(); renderEnergy("energyLt"); renderLightTable(); renderAlerts(); }
 
@@ -419,47 +473,108 @@
   // ===========================================================================
   // งานซ่อม (Kanban)
   // ===========================================================================
+  const nextWoId = () => {
+    const yr = Number(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok", year: "numeric" })) + 543;
+    const n = TKT.workOrders.reduce((m, w) => { const x = /^WO-\d+-(\d+)$/.exec(w.id); return x ? Math.max(m, +x[1]) : m; }, 0) + 1;
+    return `WO-${yr}-${String(n).padStart(4, "0")}`;
+  };
+  function addWorkOrder(w) {
+    const wo = Object.assign({ id: nextWoId(), cat: "road", source: "staff", status: "new", priority: "med", zone: "", team: "-", at: new Date().toISOString() }, w);
+    TKT.workOrders.unshift(wo); saveWO(); renderWork(); drawWO();
+    return wo;
+  }
   function renderWork() {
     const order = Object.keys(TKT.woStatus);
     $("kanban").innerHTML = order.map((st, i) => {
       const items = TKT.workOrders.filter(w => w.status === st);
-      return `<div class="kb-col"><h3>${TKT.woStatus[st].label}<em>${items.length}</em></h3>` + items.map(w => `
-        <div class="kb-card"><div class="kb-top"><span>${w.id}</span><span>${ago(w.at)}</span></div>
-          <b><i class="fas ${TKT.woCats[w.cat].icon}" style="color:var(--accent)"></i> ${esc(w.title)}</b>
-          <div class="kb-meta"><span class="pr-${w.priority}">${({ high: "ด่วน", med: "ปกติ", low: "ไม่เร่งด่วน" })[w.priority]}</span>
-            <span><i class="${TKT.woSources[w.source].icon}"></i> ${TKT.woSources[w.source].label}</span><span>${esc(w.zone)}</span><span>${esc(w.team)}</span></div>
-          <div class="kb-actions">${i > 0 ? `<button data-wo="${w.id}" data-mv="-1"><i class="fas fa-arrow-left"></i></button>` : ""}
-            <button data-wo-map="${w.id}"><i class="fas fa-location-dot"></i> แผนที่</button>
-            ${i < order.length - 1 ? `<button data-wo="${w.id}" data-mv="1">${TKT.woStatus[order[i + 1]].label} <i class="fas fa-arrow-right"></i></button>` : ""}</div>
-        </div>`).join("") + `</div>`;
+      return `<div class="kb-col"><h3>${TKT.woStatus[st].label}<em>${items.length}</em></h3>` + (items.map(w => {
+        const cat = TKT.woCats[w.cat] || TKT.woCats.road, src = TKT.woSources[w.source] || TKT.woSources.staff;
+        return `
+        <div class="kb-card"><div class="kb-top"><span>${esc(w.id)}</span><span>${ago(w.at)}</span></div>
+          <b><i class="fas ${cat.icon}" style="color:var(--accent)"></i> ${esc(w.title)}</b>
+          <div class="kb-meta"><span class="pr-${esc(w.priority)}">${({ high: "ด่วน", med: "ปกติ", low: "ไม่เร่งด่วน" })[w.priority] || "ปกติ"}</span>
+            <span><i class="${src.icon}"></i> ${src.label}</span>${w.zone ? `<span>${esc(w.zone)}</span>` : ""}<span>${esc(w.team || "-")}</span></div>
+          <div class="kb-actions">${i > 0 ? `<button data-wo="${esc(w.id)}" data-mv="-1" aria-label="ย้อนสถานะ"><i class="fas fa-arrow-left"></i></button>` : ""}
+            ${woLatLng(w) ? `<button data-wo-map="${esc(w.id)}"><i class="fas fa-location-dot"></i> แผนที่</button>` : ""}
+            ${i < order.length - 1 ? `<button data-wo="${esc(w.id)}" data-mv="1">${TKT.woStatus[order[i + 1]].label} <i class="fas fa-arrow-right"></i></button>` : ""}
+            <button data-wo-del="${esc(w.id)}" aria-label="ลบใบงาน" title="ลบใบงาน"><i class="fas fa-trash"></i></button></div>
+        </div>`;
+      }).join("") || `<div class="empty sm">ไม่มีงาน</div>`) + `</div>`;
     }).join("");
     renderWOmini();
   }
   $("kanban").addEventListener("click", e => {
-    const b = e.target.closest("[data-wo]"), m = e.target.closest("[data-wo-map]");
+    const b = e.target.closest("[data-wo]"), m = e.target.closest("[data-wo-map]"), d = e.target.closest("[data-wo-del]");
     if (b) {
       const w = TKT.workOrders.find(x => x.id === b.dataset.wo), order = Object.keys(TKT.woStatus);
       w.status = order[order.indexOf(w.status) + +b.dataset.mv];
-      renderWork(); drawWO();
+      saveWO(); renderWork(); drawWO();
     }
-    if (m) { const w = TKT.workOrders.find(x => x.id === m.dataset.woMap); go("map"); map.setView(woLatLng(w), 18); }
+    if (m) { const w = TKT.workOrders.find(x => x.id === m.dataset.woMap), ll = w && woLatLng(w); if (ll) { go("map"); map.setView(ll, 18); } }
+    if (d) {
+      const w = TKT.workOrders.find(x => x.id === d.dataset.woDel);
+      if (w && confirm(`ลบใบงาน ${w.id}?\n${w.title}`)) { TKT.workOrders = TKT.workOrders.filter(x => x !== w); saveWO(); renderWork(); drawWO(); }
+    }
   });
+  function initWoForm() {
+    $("woCat").innerHTML = Object.entries(TKT.woCats).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("");
+    $("woSource").innerHTML = Object.entries(TKT.woSources).map(([k, v]) => `<option value="${k}"${k === "staff" ? " selected" : ""}>${v.label}</option>`).join("");
+    $("woForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const title = $("woTitle").value.trim(); if (!title) { $("woTitle").focus(); return; }
+      const raw = $("woLatLng").value.trim(), ll = parseLatLng(raw);
+      if (raw && !ll) { TKT.toast("พิกัดไม่ถูกต้อง — ใส่เป็น “ละติจูด, ลองจิจูด” เช่น 16.9376, 103.2388 หรือเว้นว่าง"); return; }
+      addWorkOrder({ title, cat: $("woCat").value, source: $("woSource").value, priority: $("woPriority").value, zone: $("woZone").value.trim(), team: $("woTeam").value.trim() || "-", lat: ll ? ll[0] : null, lng: ll ? ll[1] : null });
+      $("woForm").reset(); TKT.toast("เพิ่มใบงานแล้ว");
+    });
+  }
 
   // ===========================================================================
   // โครงการ
   // ===========================================================================
+  const PJ_TYPES = { asphalt: "ถนนลาดยาง", concrete: "ถนนคอนกรีต", laterite: "ถนนลูกรัง", light: "ไฟฟ้าสาธารณะ", other: "อื่น ๆ" };
+  const PJ_STATE = { ontrack: "ตามแผน", late: "ล่าช้า", planned: "เตรียมจัดซื้อจัดจ้าง", done: "เสร็จสิ้น" };
+  const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
   function renderProjects() {
-    const ST = { ontrack: "ตามแผน", late: "ล่าช้า", planned: "เตรียมจัดซื้อจัดจ้าง" };
     $("pjGrid").innerHTML = TKT.projects.map(p => {
       const t = TKT.roadTypes[p.type];
-      return `<article class="card pj-card"><div class="card-head"><span class="muted small">${p.id}</span><span class="pj-state ${p.status}">${ST[p.status]}</span></div>
-        <h3>${t ? `<span class="sw ${p.type}" style="--c:${t.color}"></span>` : '<i class="fas fa-lightbulb" style="color:#FFE29A"></i> '}${esc(p.name)}</h3>
-        <div class="pj-sub">${esc(p.contractor)}</div>
-        <div class="pj-figs"><div><b>฿${fmt(p.budget / 1e6, 2)}M</b><span>งบประมาณ</span></div><div><b>${p.budget ? Math.round(p.spent / p.budget * 100) : 0}%</b><span>เบิกจ่าย</span></div>
-          <div><b>${new Date(p.due).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" })}</b><span>กำหนดเสร็จ</span></div></div>
-        <div class="pj-top" style="display:flex;justify-content:space-between;font-size:12.5px"><span>ความก้าวหน้างาน</span><b style="font-family:var(--display)">${p.progress}%</b></div>
-        <div class="pbar ${p.status === "late" ? "late" : ""}"><span style="width:${p.progress}%"></span></div></article>`;
-    }).join("");
+      const budget = Number(p.budget) || 0, spent = Number(p.spent) || 0;
+      return `<article class="card pj-card"><div class="card-head"><span class="muted small">${esc(p.id)}</span><span class="pj-state ${esc(p.status)}">${PJ_STATE[p.status] || ""}</span></div>
+        <h3>${t ? `<span class="sw ${p.type}" style="--c:${t.color}"></span>` : `<i class="fas ${p.type === "light" ? "fa-lightbulb" : "fa-helmet-safety"}" style="color:#FFD25E"></i> `}${esc(p.name)}</h3>
+        <div class="pj-sub">${esc(p.contractor || "ไม่ระบุผู้รับจ้าง")}</div>
+        <div class="pj-figs"><div><b>฿${fmt(budget / 1e6, 2)}M</b><span>งบประมาณ</span></div><div><b>${budget ? Math.round(spent / budget * 100) : 0}%</b><span>เบิกจ่าย</span></div>
+          <div><b>${p.due ? new Date(p.due).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit" }) : "-"}</b><span>กำหนดเสร็จ</span></div></div>
+        <div class="pj-top" style="display:flex;justify-content:space-between;font-size:12.5px"><span>ความก้าวหน้างาน</span><b style="font-family:var(--display)">${clampPct(p.progress)}%</b></div>
+        <div class="pbar ${p.status === "late" ? "late" : ""}"><span style="width:${clampPct(p.progress)}%"></span></div>
+        <div class="pj-edit"><label>ความก้าวหน้า <input type="number" min="0" max="100" value="${clampPct(p.progress)}" data-pj-prog="${esc(p.id)}" class="inp sm"> %</label>
+          <select data-pj-state="${esc(p.id)}" class="inp sm" aria-label="สถานะ">${Object.entries(PJ_STATE).map(([k, v]) => `<option value="${k}"${k === p.status ? " selected" : ""}>${v}</option>`).join("")}</select>
+          <button class="btn sm" data-pj-del="${esc(p.id)}"><i class="fas fa-trash"></i> ลบ</button></div></article>`;
+    }).join("") || `<div class="card empty">ยังไม่มีโครงการ — เพิ่มจากแบบฟอร์มด้านบน</div>`;
+    renderPJmini();
+  }
+  $("pjGrid").addEventListener("change", e => {
+    const pr = e.target.closest("[data-pj-prog]"), st = e.target.closest("[data-pj-state]");
+    const p = TKT.projects.find(x => x.id === (pr || st || {}).dataset?.pjProg || x.id === (st || {}).dataset?.pjState);
+    if (!p) return;
+    if (pr) p.progress = clampPct(pr.value);
+    if (st) p.status = st.value;
+    savePJ(); renderProjects();
+  });
+  $("pjGrid").addEventListener("click", e => {
+    const d = e.target.closest("[data-pj-del]"); if (!d) return;
+    const p = TKT.projects.find(x => x.id === d.dataset.pjDel);
+    if (p && confirm(`ลบโครงการ “${p.name}”?`)) { TKT.projects = TKT.projects.filter(x => x !== p); savePJ(); renderProjects(); }
+  });
+  function initPjForm() {
+    $("pjType").innerHTML = Object.entries(PJ_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    $("pjForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const name = $("pjName").value.trim(); if (!name) { $("pjName").focus(); return; }
+      const budget = Math.max(0, Number($("pjBudget").value) || 0), spent = Math.max(0, Number($("pjSpent").value) || 0);
+      const n = TKT.projects.reduce((m, p) => { const x = /^PJ-(\d+)$/.exec(p.id); return x ? Math.max(m, +x[1]) : m; }, 0) + 1;
+      TKT.projects.unshift({ id: "PJ-" + String(n).padStart(3, "0"), name, type: $("pjType").value, budget, spent, progress: clampPct($("pjProg").value), contractor: $("pjContractor").value.trim(), due: $("pjDue").value || "", status: $("pjStatus").value });
+      savePJ(); renderProjects(); $("pjForm").reset(); TKT.toast("เพิ่มโครงการแล้ว");
+    });
   }
 
   // ===========================================================================
@@ -479,11 +594,24 @@
       TKT.systems.filter(s => s.phase === ph).map(s => `<div class="sys"><i class="fas ${s.icon}"></i><div><b>${s.name}</b><span class="st-tag ${s.state}">${s.state === "proto" ? "มีในต้นแบบนี้" : "วางแผน"}</span><p>${s.desc}</p></div></div>`).join("") + `</div>`).join("");
   }
 
+  // ชื่อผู้ใช้ที่ล็อกอินอยู่ (ถามเซิร์ฟเวอร์เดียวกัน — path แบบ relative ใช้ได้ทั้ง /infra/ และ /water/infra/) · ไม่ได้ = ซ่อนกล่องผู้ใช้
+  async function whoAmI() {
+    const box = $("tbUser");
+    try {
+      const r = await fetch("../api/auth/status", { credentials: "same-origin" });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json(), u = j.user || (j.username || j.displayName ? j : null);
+      if (!u) throw new Error("no user");
+      $("tbUserName").textContent = u.displayName || u.username || "ผู้ใช้งาน";
+      $("tbUserRole").textContent = u.roleLabel || u.role || "";
+    } catch (e) { box.hidden = true; }
+  }
+
   // ===========================================================================
   // เริ่มระบบ
   // ===========================================================================
   function renderAll() {
-    renderRoadKPI(); renderLightKPI(); renderSpark(); renderAlerts(); renderWOmini(); renderPJmini();
+    renderRoadKPI(); renderLightKPI(); renderAlerts(); renderWOmini(); renderPJmini();
     renderEnergy("energyOv"); renderFilters(); updateBadge();
     if (state.view === "lights") renderLightsView();
     if (state.view === "roads") renderRoadsView();
@@ -494,6 +622,7 @@
   initMap();
   initLightsView();
   initRoadsView();
+  initWoForm(); initPjForm();
   renderWork(); renderProjects(); renderSystems();
 
   let lastBad = -1;
@@ -511,12 +640,12 @@
 
   TKT.Lights.build();
   drawRoads(); drawLights(); drawWO(); renderAll();
-  TKT.Lights.startSim();
   tick(); setInterval(tick, 15000); weather();
   setInterval(() => { renderEnergy(state.view === "lights" ? "energyLt" : "energyOv"); drawLights(); }, 5 * 60000);
-  window.addEventListener("resize", () => { renderEnergy(state.view === "lights" ? "energyLt" : "energyOv"); renderSpark(); });
+  window.addEventListener("resize", () => { renderEnergy(state.view === "lights" ? "energyLt" : "energyOv"); });
 
+  applyTheme(themePref(), false);
+  whoAmI();
   const start = location.hash.slice(1);
   if (TITLES[start]) go(start);
-  if (TKT.Roads.mode() === "demo") importOSM(true);   // ครั้งแรก: ลองดึงถนนจริงอัตโนมัติ (ไม่สำเร็จ = ใช้ข้อมูลสาธิต)
 })();

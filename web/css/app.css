@@ -424,3 +424,114 @@ button, input, select { font: inherit; color: inherit; }
   .sv-map { height: 60vh; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* =====================================================================
+   ส่วนเพิ่มของโหมดใช้งานจริง: สถานะว่าง · ฟอร์ม · ปุ่มเลือกธีม
+   ===================================================================== */
+.pill.off { background: rgba(154, 168, 189, .14); color: var(--ink-2); }
+.hint { color: var(--ink-3); font-size: 12px; line-height: 1.6; margin: 8px 0 0; }
+.empty { padding: 22px 14px; text-align: center; color: var(--ink-3); font-size: 13px; line-height: 1.7; border: 1px dashed var(--line-2); border-radius: 12px; }
+.empty.sm { padding: 12px 10px; font-size: 12.5px; margin-top: 8px; }
+.alerts li.empty-li { display: block; grid-template-columns: none; border-left: 0; text-align: center; color: var(--ink-3); font-size: 12.5px; padding: 16px 10px; }
+.tb-user i.fa-user-circle { font-size: 28px; color: var(--accent); width: 38px; height: 38px; display: grid; place-items: center; }
+.tb-user span:empty { display: none; }
+
+/* ฟอร์มเพิ่มใบงาน / โครงการ */
+.form-card { margin-bottom: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 12px; margin-bottom: 10px; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+.form-grid .inp { margin-bottom: 0; width: 100%; }
+.form-grid .f-wide { grid-column: span 2; }
+.inp.sm { width: auto; padding: 4px 8px; margin: 0; }
+.inp.sm[type=number] { width: 64px; }
+.pj-edit { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.pj-edit label { display: inline-flex; align-items: center; gap: 6px; }
+.pj-edit .btn { margin-left: auto; }
+.kb-actions button[data-wo-del] { flex: 0 0 auto; padding: 4px 9px; }
+.kb-actions button[data-wo-del]:hover { border-color: var(--bad); color: var(--bad); }
+.pj-state.done { background: rgba(154, 168, 189, .16); color: var(--ink-2); }
+.data-mode.none { color: #9be7c3; border-color: rgba(61, 220, 132, .35); background: rgba(61, 220, 132, .07); }
+
+/* ปุ่มเลือกธีม สว่าง / มืด / ตามเครื่อง */
+.theme-seg { align-self: center; }
+.theme-seg button { display: inline-flex; align-items: center; gap: 6px; }
+.theme-seg button i { font-size: 13px; }
+.theme-seg button[aria-pressed="true"] i { color: var(--accent); }
+@media (max-width: 900px) { .theme-seg button span { display: none; } .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .form-grid .f-wide { grid-column: auto; } .tb-w:not(.tb-clock), .tb-user { display: none; } }
+
+/* =====================================================================
+   ธีมสว่าง — html[data-theme="light"]
+   ===================================================================== */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EEF2F8; --surface: #FFFFFF;
+  --card: rgba(255, 255, 255, .94); --card-2: rgba(244, 247, 252, .96);
+  --line: rgba(25, 45, 85, .11); --line-2: rgba(25, 45, 85, .22);
+  --ink: #14213A; --ink-2: #3F4F6B; --ink-3: #647490;
+  --accent: #0A87AD; --accent-2: #5B3FE0;
+  --ok: #138F52; --warn: #B07700; --bad: #D0263B; --off: #647490;
+}
+html[data-theme="light"] .aurora {
+  background:
+    radial-gradient(40% 35% at 15% 10%, rgba(124, 92, 255, .10), transparent 70%),
+    radial-gradient(35% 30% at 85% 5%, rgba(43, 217, 254, .12), transparent 70%),
+    radial-gradient(45% 40% at 70% 100%, rgba(34, 184, 134, .07), transparent 70%);
+}
+html[data-theme="light"] .gridlines { opacity: .35; }
+html[data-theme="light"] .rail { background: linear-gradient(180deg, #FFFFFF, #F3F6FB); }
+html[data-theme="light"] .brand img { box-shadow: 0 0 0 2px rgba(10, 135, 173, .35); }
+html[data-theme="light"] .nav-btn:hover { background: rgba(25, 45, 85, .06); }
+html[data-theme="light"] .nav-btn.active { color: var(--ink); border-color: rgba(10, 135, 173, .4); background: linear-gradient(90deg, rgba(10, 135, 173, .14), rgba(91, 63, 224, .07)); box-shadow: inset 3px 0 0 var(--accent); }
+html[data-theme="light"] .nav-badge { background: rgba(208, 38, 59, .12); color: #B01E31; }
+html[data-theme="light"] .tb-org { background: linear-gradient(90deg, #0A87AD, #5B3FE0); -webkit-background-clip: text; background-clip: text; }
+html[data-theme="light"] .tb-w i { color: #E39A00; }
+html[data-theme="light"] .data-mode.osm, html[data-theme="light"] .data-mode.none { color: #0E7A45; border-color: rgba(19, 143, 82, .4); background: rgba(19, 143, 82, .08); }
+html[data-theme="light"] .data-mode.demo { color: #8A5A00; }
+/* การ์ด */
+html[data-theme="light"] .card, html[data-theme="light"] .kpi { box-shadow: 0 6px 24px rgba(30, 55, 110, .10), inset 0 1px 0 rgba(255, 255, 255, .8); }
+html[data-theme="light"] .ghost-btn:hover, html[data-theme="light"] .kb-actions button:hover { color: var(--accent); }
+html[data-theme="light"] .btn, html[data-theme="light"] .icon-btn, html[data-theme="light"] .chip { background: rgba(25, 45, 85, .04); }
+html[data-theme="light"] .btn:hover, html[data-theme="light"] .icon-btn:hover { background: rgba(25, 45, 85, .09); }
+html[data-theme="light"] .btn.primary, html[data-theme="light"] .sv-mark { background: linear-gradient(135deg, #0A87AD, #5B3FE0); color: #fff; }
+html[data-theme="light"] .pill.ok { background: rgba(19, 143, 82, .12); color: #0E7A45; }
+html[data-theme="light"] .pill.off { background: rgba(100, 116, 144, .14); color: var(--ink-2); }
+html[data-theme="light"] .kpi-accent { background: linear-gradient(135deg, rgba(91, 63, 224, .13), rgba(10, 135, 173, .08)); border-color: rgba(91, 63, 224, .3); }
+html[data-theme="light"] .stackbar, html[data-theme="light"] .hbar-track, html[data-theme="light"] .verify .vbar, html[data-theme="light"] .pbar { background: rgba(25, 45, 85, .09); }
+html[data-theme="light"] .status-list li, html[data-theme="light"] .alerts li, html[data-theme="light"] .wo-stat div, html[data-theme="light"] .filter,
+html[data-theme="light"] .energy-sum div, html[data-theme="light"] .pj-figs div, html[data-theme="light"] .sv-saved li, html[data-theme="light"] .arch-col div { background: rgba(25, 45, 85, .05); }
+html[data-theme="light"] .alerts li:hover { background: rgba(25, 45, 85, .09); }
+html[data-theme="light"] .kb-col, html[data-theme="light"] .arch-col { background: rgba(25, 45, 85, .04); }
+html[data-theme="light"] .kb-meta span, html[data-theme="light"] .pop .tag { background: rgba(25, 45, 85, .08); }
+html[data-theme="light"] .kb-meta .pr-high { background: rgba(208, 38, 59, .12); color: #B01E31; }
+html[data-theme="light"] .kb-meta .pr-med { background: rgba(176, 119, 0, .14); color: #7A5200; }
+html[data-theme="light"] .pj-state.ontrack, html[data-theme="light"] .st-tag.proto, html[data-theme="light"] .gps[data-state=good] { background: rgba(19, 143, 82, .12); color: #0E7A45; }
+html[data-theme="light"] .pj-state.late { background: rgba(176, 119, 0, .14); color: #7A5200; }
+html[data-theme="light"] .pj-state.planned { background: rgba(91, 63, 224, .12); color: #4A32C0; }
+html[data-theme="light"] .st-tag.plan { background: rgba(25, 45, 85, .08); }
+/* ฟอร์ม / ตาราง */
+html[data-theme="light"] .search, html[data-theme="light"] .seg, html[data-theme="light"] .sv-points input, html[data-theme="light"] .sv-points select,
+html[data-theme="light"] .sched-row input[type=number], html[data-theme="light"] .sched-row input[type=time], html[data-theme="light"] .rd-tools select, html[data-theme="light"] .cmd-row select, html[data-theme="light"] .inp {
+  background: #FFFFFF; color-scheme: light;
+}
+html[data-theme="light"] .seg { background: rgba(25, 45, 85, .06); }
+html[data-theme="light"] .seg button[aria-pressed="true"], html[data-theme="light"] .chip[aria-checked="true"] { background: #FFFFFF; color: var(--ink); box-shadow: 0 1px 4px rgba(30, 55, 110, .18); }
+html[data-theme="light"] .tbl th { background: #EAF0F9; }
+html[data-theme="light"] .sched-today { background: rgba(10, 135, 173, .07); border-color: rgba(10, 135, 173, .35); }
+html[data-theme="light"] .chart .grid { stroke: rgba(25, 45, 85, .09); }
+html[data-theme="light"] .chart .xhair { stroke: rgba(25, 45, 85, .4); }
+html[data-theme="light"] .ring-track { stroke: rgba(25, 45, 85, .10); }
+html[data-theme="light"] .ring { filter: drop-shadow(0 0 10px rgba(10, 135, 173, .18)); }
+/* แผนที่ */
+html[data-theme="light"] #map, html[data-theme="light"] .leaflet-container { background: #E3E9F2; }
+html[data-theme="light"] .leaflet-control-layers, html[data-theme="light"] .leaflet-bar a, html[data-theme="light"] .leaflet-control-zoom a { background: rgba(255, 255, 255, .96) !important; color: var(--ink) !important; border-color: var(--line-2) !important; }
+html[data-theme="light"] .leaflet-control-attribution { background: rgba(255, 255, 255, .8) !important; color: var(--ink-3) !important; }
+html[data-theme="light"] .leaflet-popup-content-wrapper, html[data-theme="light"] .leaflet-popup-tip { background: rgba(255, 255, 255, .98); color: var(--ink); box-shadow: 0 10px 34px rgba(30, 55, 110, .28); }
+html[data-theme="light"] .pop select { background: #fff; }
+html[data-theme="light"] .map-legend, html[data-theme="light"] .map-badge { background: rgba(255, 255, 255, .94); color: var(--ink-2); }
+html[data-theme="light"] .lg-dot { border-color: #fff; box-shadow: 0 0 0 1px rgba(25, 45, 85, .25); }
+html[data-theme="light"] .survey-tip, html[data-theme="light"] .tip { background: rgba(255, 255, 255, .98); color: var(--ink); }
+html[data-theme="light"] .toast { background: rgba(255, 255, 255, .98); color: var(--ink); box-shadow: 0 10px 30px rgba(30, 55, 110, .25); }
+html[data-theme="light"] .sv-locate { background: rgba(255, 255, 255, .96); }
+html[data-theme="light"] .sv-num { background: #fff; border-color: #14213A; color: #14213A; }
+html[data-theme="light"] .kpi-val b { text-shadow: none; }

@@ -1,8 +1,8 @@
 /**
- * ทะเบียนถนน — รวมเส้นถนนจาก OpenStreetMap / แอปสำรวจ / ข้อมูลสาธิต, จัดประเภทผิว และวาดบนแผนที่
+ * ทะเบียนถนน — รวมเส้นถนนจากแอปสำรวจ GPS / OpenStreetMap (ทางเลือก, ประมาณการ), จัดประเภทผิว และวาดบนแผนที่
  *
  * road = { id, name, type, src, highway, owner, condition, coords: [[lat,lng],...], lengthM }
- *   src: survey | staff | osm | estimate | demo
+ *   src: survey | staff | osm | estimate
  *   owner: local (เทศบาลดูแล) | doh (กรมทางหลวง/ทางหลวงชนบท — อยู่นอกความรับผิดชอบ)
  */
 TKT.Roads = (() => {
@@ -13,8 +13,8 @@ TKT.Roads = (() => {
     "https://overpass.kumi.systems/api/interpreter"
   ];
 
-  let base = [];            // ถนนจาก OSM หรือสาธิต
-  let mode = "none";        // osm | demo
+  let base = [];            // ถนนที่ดึงจาก OSM (ว่างจนกว่าจะกดดึง)
+  let mode = "none";        // none | osm
   let fetchedAt = null;
   let overrides = load(OVERRIDES, {});
   const listeners = [];
@@ -102,54 +102,20 @@ TKT.Roads = (() => {
   }
 
   // ---------------------------------------------------------------------------
-  // ข้อมูลสาธิต (ใช้เมื่อโหลด OSM ไม่ได้ เช่น เปิดแบบออฟไลน์) — ไม่ใช่เส้นถนนจริง
-  // ---------------------------------------------------------------------------
-  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-
-  function demoRoads() {
-    const r = rng(2569), [cLat, cLng] = TKT.config.center;
-    const mLat = 1 / 111320, mLng = 1 / (111320 * Math.cos(cLat * Math.PI / 180));
-    const P = (x, y) => [+(cLat + y * mLat).toFixed(6), +(cLng + x * mLng).toFixed(6)];
-    const wobble = (pts, amp) => pts.map(([x, y], i) => (i === 0 || i === pts.length - 1) ? [x, y] : [x + (r() - .5) * amp, y + (r() - .5) * amp]);
-    const out = [];
-    const add = (name, type, highway, ptsXY, cond) => {
-      const coords = wobble(ptsXY, 40).map(([x, y]) => P(x, y));
-      out.push({ id: "demo-" + out.length, name, type, src: "demo", highway, owner: DOH.has(highway) ? "doh" : "local",
-        condition: cond || null, coords, lengthM: lineLen(coords) });
-    };
-    // ทางหลวงผ่านเมือง + ถนนสายหลักเทศบาล
-    add("ทางหลวงแผ่นดิน (สาธิต)", "asphalt", "primary", [[-3600, -900], [-1800, -400], [0, 0], [1600, 500], [3400, 1300]]);
-    add("ถนนเทศบาล 1 (สาธิต)", "asphalt", "tertiary", [[-300, -2600], [-150, -1200], [0, 0], [120, 1400], [200, 2700]]);
-    add("ถนนเทศบาล 3 (สาธิต)", "asphalt", "tertiary", [[-2200, 900], [-1000, 800], [200, 900], [1500, 1000]], "fair");
-    // กริดถนนในชุมชน (คอนกรีต)
-    for (let i = -5; i <= 5; i++) {
-      if (i === 0) continue;
-      const x = i * 230;
-      add(`ซอยเทศบาล ${i + 6} (สาธิต)`, r() < .85 ? "concrete" : "asphalt", "residential", [[x, -900 - r() * 400], [x + 30, 0], [x - 20, 950 + r() * 400]], r() < .12 ? "poor" : null);
-    }
-    for (let j = -3; j <= 3; j++) {
-      if (j === 0) continue;
-      const y = j * 300;
-      add(`ถนนชุมชนหมู่ ${j + 4} (สาธิต)`, "concrete", "residential", [[-1300 - r() * 300, y], [0, y + 20], [1300 + r() * 300, y - 30]]);
-    }
-    // ถนนลูกรัง/เกษตรรอบนอก
-    const spokes = [[-3200, -2400], [-3400, 1800], [2800, -2600], [3300, 2600], [600, -3300], [-1200, 3100], [3600, -400], [-3700, 300]];
-    spokes.forEach(([x, y], k) => add(`ทางเกษตรสาย ${k + 1} (สาธิต)`, k % 3 === 2 ? "concrete" : "laterite", "track",
-      [[x * .38, y * .38], [x * .7, y * .65], [x, y]], k % 4 === 1 ? "poor" : null));
-    add("ถนนเลียบอ่างเก็บน้ำ (สาธิต)", "laterite", "track", [[1600, -900], [2300, -1500], [3000, -1400], [3500, -900]], "fair");
-    return out;
-  }
-
-  // ---------------------------------------------------------------------------
   // รวมข้อมูล
   // ---------------------------------------------------------------------------
   function init() {
     const cache = load(OSM_CACHE, null);
     if (cache && cache.roads && cache.roads.length && String(cache.bbox) === String(TKT.config.bbox)) {
       base = cache.roads; fetchedAt = cache.fetchedAt; mode = "osm";
-    } else {
-      base = demoRoads(); mode = "demo";
     }
+  }
+
+  // ล้างเส้นถนนที่ดึงจาก OSM (เหลือเฉพาะที่สำรวจเอง/แก้เอง)
+  function clearOSM() {
+    base = []; mode = "none"; fetchedAt = null;
+    try { localStorage.removeItem(OSM_CACHE); } catch (e) { /* ignore */ }
+    changed();
   }
 
   function surveyRoads() {
@@ -188,7 +154,7 @@ TKT.Roads = (() => {
   // ---------------------------------------------------------------------------
   // วาดบนแผนที่ (canvas renderer: เส้น OSM อาจมีหลายพันเส้น)
   // ---------------------------------------------------------------------------
-  const SRC_LABEL = { survey: "สำรวจ GPS แล้ว", staff: "เจ้าหน้าที่ยืนยัน", osm: "จาก OpenStreetMap", estimate: "ประมาณการ — รอสำรวจ", demo: "ข้อมูลสาธิต" };
+  const SRC_LABEL = { survey: "สำรวจ GPS แล้ว", staff: "เจ้าหน้าที่ยืนยัน", osm: "จาก OpenStreetMap", estimate: "ประมาณการ — รอสำรวจ" };
 
   function draw(group, filter, onPick) {
     group.clearLayers();
@@ -206,7 +172,7 @@ TKT.Roads = (() => {
   }
 
   return {
-    init, all, stats, draw, importOSM, setOverride,
+    init, all, stats, draw, importOSM, clearOSM, setOverride,
     mode: () => mode, fetchedAt: () => fetchedAt,
     lineLen, dist, HW_LABEL, SRC_LABEL,
     onChange: cb => listeners.push(cb),

@@ -1,16 +1,19 @@
 /**
- * ไฟสาธารณะอัจฉริยะ — ทะเบียนเสาไฟ + ตัวจำลองตัวควบคุมโคม (จนกว่าจะต่ออุปกรณ์จริงผ่าน LoRaWAN/MQTT)
+ * ไฟสาธารณะอัจฉริยะ — ทะเบียนเสาไฟจากการสำรวจ GPS + ตารางเปิด-ปิดตามดวงอาทิตย์
  *
- * light = { id, lat, lng, road, zone, watt, real, status, reason, mode, dim, lastSeen, burnH }
- *   real: true = ตำแหน่งเสาจากการสำรวจ GPS, false = จำลองวางตามแนวถนน
- *   mode: auto (ตามตารางเวลา) | on | off (สั่งด้วยมือ)
+ * ไม่มีเสาจำลอง/ตัวจำลองเหตุการณ์อีกแล้ว:
+ *   - เสาทุกต้นมาจากแอปสำรวจภาคสนาม (TKT.Survey.poles())
+ *   - สถานะเริ่มต้น "unmonitored" = ยังไม่เชื่อมตัวควบคุมโคม (ไม่รู้ว่าติด/ดับ — ไม่นับเป็นปกติหรือผิดปกติ)
+ *   - ตัวเลขสถานะ/ความพร้อมใช้งาน/ไฟที่ติดอยู่ คิดจากเสาที่เชื่อมตัวควบคุมแล้วเท่านั้น (ตอนนี้ = 0)
+ *   - เมื่อต่อ LoRaWAN/MQTT จริง ให้เรียก TKT.Lights.applyTelemetry(id, { status, reason, rssi, lastSeen, burnH })
+ *
+ * light = { id, lat, lng, road, zone, watt, real, status, reason, mode, dim, lastSeen, burnH, rssi, note }
  */
 TKT.Lights = (() => {
   const SCHED_KEY = "tkt.infra.light.schedule.v1";
   const listeners = [];
   let lights = [];
   let alerts = [];
-  let history7 = [];
   let schedule = Object.assign({ onOffsetMin: 10, offOffsetMin: 15, dimFrom: "23:00", dimTo: "04:30", dimLevel: 50 },
     (() => { try { return JSON.parse(localStorage.getItem(SCHED_KEY)) || {}; } catch (e) { return {}; } })());
 
@@ -48,7 +51,11 @@ TKT.Lights = (() => {
     return dimmed ? schedule.dimLevel / 100 : 1;
   }
 
+  const monitored = l => l.status !== "unmonitored";
+
+  // ระดับความสว่างที่ "คาดว่า" เป็น (0–1) — เสาที่ยังไม่เชื่อมตัวควบคุม = 0 (ไม่รู้สถานะจริง จึงไม่แสดงว่าติด)
   function levelOf(l, t = new Date()) {
+    if (!monitored(l)) return 0;
     if (l.status === "fault" || l.status === "offline") return 0;
     if (l.mode === "off") return 0;
     if (l.mode === "on") return (l.dim ?? 100) / 100;
@@ -56,121 +63,27 @@ TKT.Lights = (() => {
   }
 
   // ---------------------------------------------------------------------------
-  // สร้างทะเบียนเสาไฟ (จำลองตามแนวถนนในรัศมีชุมชน + เสาจริงจากการสำรวจ)
+  // ทะเบียนเสาไฟ = เสาที่สำรวจด้วย GPS
   // ---------------------------------------------------------------------------
-  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-
-  function zoneOf(lat, lng) {
-    const [cLat, cLng] = TKT.config.center;
-    const a = Math.atan2(lat - cLat, lng - cLng);
-    return "หมู่ " + (1 + ((Math.floor(((a + Math.PI) / (2 * Math.PI)) * 8) + 3) % 8));
-  }
-
-  const WARN = ["แรงดันไฟต่ำกว่าเกณฑ์", "กระแสรั่วลงดิน", "อุณหภูมิโคมสูง", "ชั่วโมงใช้งานใกล้ครบอายุ LED"];
-  const FAULT = ["หลอดไม่ติด (กระแส = 0)", "ไดรเวอร์ LED เสีย", "เบรกเกอร์ตัด"];
+  const telemetry = {};   // id → ข้อมูลจากตัวควบคุมจริง (ว่างจนกว่าจะต่ออุปกรณ์)
 
   function build() {
-    const r = rng(41), c = TKT.config.center, R = TKT.config.lightRadiusM, step = TKT.config.lightSpacingM;
-    const sim = [];
-    const roads = TKT.Roads.all().filter(rd => rd.src !== "survey" && rd.highway !== "track" && rd.highway !== "service")
-      .sort((a, b) => TKT.Roads.dist(c, a.coords[0]) - TKT.Roads.dist(c, b.coords[0]));
-    for (const rd of roads) {
-      let carry = r() * step;
-      for (let i = 1; i < rd.coords.length; i++) {
-        const a = rd.coords[i - 1], b = rd.coords[i], d = TKT.Roads.dist(a, b);
-        for (let s = carry; s < d; s += step) {
-          const f = s / d, p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-          if (TKT.Roads.dist(c, p) <= R) sim.push({ p, rd });
-        }
-        carry = ((carry - d) % step + step) % step;
-      }
-      if (sim.length >= TKT.config.maxSimLights) break;
-    }
-    const real = TKT.Survey ? TKT.Survey.poles() : [];
-    lights = real.map((p, i) => mkLight(`TKT-P-${String(i + 1).padStart(4, "0")}`, p.lat, p.lng, p.road || "ไม่ระบุถนน", p.watt || 60, true, r))
-      .concat(sim.slice(0, TKT.config.maxSimLights).map((s, i) =>
-        mkLight(`TKT-L-${String(i + 1).padStart(4, "0")}`, s.p[0], s.p[1], s.rd.name || TKT.Roads.HW_LABEL[s.rd.highway] || "ถนนไม่มีชื่อ", s.rd.highway === "primary" || s.rd.highway === "tertiary" ? 100 : (r() < .7 ? 60 : 40), false, r)));
-    // ประวัติความพร้อมใช้งาน 7 วัน (จำลอง)
-    const r2 = rng(7);
-    history7 = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(); d.setDate(d.getDate() - (6 - i));
-      return { date: d, pct: i === 6 ? availability() : +(97.6 + r2() * 1.6).toFixed(1) };
-    });
-    alerts = lights.filter(l => l.status !== "ok").slice(0, 6).map((l, i) => mkAlert(l, new Date(Date.now() - (i + 1) * 37 * 60000)));
+    const poles = TKT.Survey ? TKT.Survey.poles() : [];
+    lights = poles.map((p, i) => Object.assign({
+      id: p.id && /^TKT-P-/.test(p.id) ? p.id : `TKT-P-${String(i + 1).padStart(4, "0")}`,
+      lat: +(+p.lat).toFixed(6), lng: +(+p.lng).toFixed(6),
+      road: p.road || "ไม่ระบุถนน", zone: p.zone || "-", watt: p.watt || 60, real: true,
+      status: "unmonitored", reason: "", mode: "auto", dim: 100,
+      lastSeen: null, burnH: null, rssi: null, note: p.note || "", surveyedAt: p.at || null
+    }, telemetry[`TKT-P-${String(i + 1).padStart(4, "0")}`] || {}));
     changed();
   }
 
-  function mkLight(id, lat, lng, road, watt, real, r) {
-    const x = r();
-    const status = x < 0.004 ? "offline" : x < 0.011 ? "fault" : x < 0.022 ? "warn" : "ok";
-    return {
-      id, lat: +lat.toFixed(6), lng: +lng.toFixed(6), road, zone: zoneOf(lat, lng), watt, real, status,
-      reason: status === "warn" ? WARN[Math.floor(r() * WARN.length)] : status === "fault" ? FAULT[Math.floor(r() * FAULT.length)] : status === "offline" ? "ไม่ได้รับสัญญาณเกิน 3 รอบ" : "",
-      mode: "auto", dim: 100,
-      lastSeen: new Date(Date.now() - (status === "offline" ? 3 * 3600e3 : r() * 900e3)),
-      burnH: Math.round(2000 + r() * 30000),
-      rssi: -Math.round(85 + r() * 30)
-    };
-  }
-
-  function mkAlert(l, at = new Date()) {
-    const s = TKT.lightStatus[l.status];
-    return { at, level: l.status, lightId: l.id, text: `${s.label}: ${l.id} · ${l.road} (${l.zone})`, reason: l.reason };
-  }
-
-  // ---------------------------------------------------------------------------
-  // ตัวจำลองเหตุการณ์ (แทนข้อความ uplink จากตัวควบคุมโคม)
-  // ---------------------------------------------------------------------------
-  let simTimer = null;
-  function startSim() {
-    if (simTimer) return;
-    const r = rng(Date.now() % 100000);
-    simTimer = setInterval(() => {
-      if (!lights.length) return;
-      const now = new Date();
-      lights.forEach(l => { if (l.status !== "offline" && r() < 0.15) l.lastSeen = now; });
-      const x = r();
-      if (x < 0.22) {
-        const l = lights[Math.floor(r() * lights.length)];
-        if (l.status === "ok") {
-          const y = r();
-          l.status = y < 0.55 ? "warn" : y < 0.9 ? "fault" : "offline";
-          l.reason = l.status === "warn" ? WARN[Math.floor(r() * WARN.length)] : l.status === "fault" ? FAULT[Math.floor(r() * FAULT.length)] : "ไม่ได้รับสัญญาณเกิน 3 รอบ";
-          push(mkAlert(l, now));
-          if (l.status === "fault") autoWorkOrder(l);
-        }
-      } else if (x < 0.34) {
-        const bad = lights.filter(l => l.status !== "ok");
-        if (bad.length) {
-          const l = bad[Math.floor(r() * bad.length)];
-          l.status = "ok"; l.reason = ""; l.lastSeen = now;
-          push({ at: now, level: "ok", lightId: l.id, text: `กลับมาปกติ: ${l.id} · ${l.road}`, reason: "ได้รับสัญญาณ/ค่ากระแสปกติ" });
-        }
-      }
-      history7[6].pct = availability();
-      changed();
-    }, 4000);
-  }
-
-  function push(a) { alerts.unshift(a); alerts = alerts.slice(0, 40); }
-
-  function autoWorkOrder(l) {
-    TKT.workOrders.unshift({
-      id: "WO-AUTO-" + l.id.slice(-4) + "-" + String(Date.now()).slice(-4),
-      title: `โคมดับอัตโนมัติ ${l.id} (${l.reason})`, cat: "light", source: "sensor", status: "new", priority: "med",
-      zone: l.zone, lat: l.lat, lng: l.lng, at: new Date().toISOString(), team: "-"
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // คำสั่ง (จำลอง downlink)
-  // ---------------------------------------------------------------------------
-  function command(ids, mode, dim) {
-    const set = new Set(ids);
-    lights.forEach(l => { if (set.has(l.id)) { l.mode = mode; if (dim != null) l.dim = dim; } });
-    push({ at: new Date(), level: "cmd", lightId: ids.length === 1 ? ids[0] : null,
-      text: `ส่งคำสั่ง ${({ auto: "กลับโหมดอัตโนมัติ", on: "เปิด", off: "ปิด" })[mode]}${dim != null && mode === "on" ? ` (${dim}%)` : ""} → ${ids.length === 1 ? ids[0] : ids.length.toLocaleString() + " ดวง"}`, reason: "downlink ผ่าน LoRaWAN (จำลอง)" });
-    changed();
+  // สำหรับต่อ LoRaWAN/MQTT จริงภายหลัง
+  function applyTelemetry(id, data) {
+    telemetry[id] = Object.assign(telemetry[id] || {}, data);
+    const l = lights.find(x => x.id === id);
+    if (l) { Object.assign(l, data); changed(); }
   }
 
   function setSchedule(patch) {
@@ -183,20 +96,21 @@ TKT.Lights = (() => {
   // สรุปผล
   // ---------------------------------------------------------------------------
   function counts() {
-    const c = { ok: 0, warn: 0, fault: 0, offline: 0, lit: 0, total: lights.length, real: 0 };
+    const c = { ok: 0, warn: 0, fault: 0, offline: 0, unmonitored: 0, lit: 0, total: lights.length, monitored: 0 };
     const now = new Date();
-    lights.forEach(l => { c[l.status]++; if (levelOf(l, now) > 0) c.lit++; if (l.real) c.real++; });
+    lights.forEach(l => { c[l.status] = (c[l.status] || 0) + 1; if (monitored(l)) c.monitored++; if (levelOf(l, now) > 0) c.lit++; });
     return c;
   }
+  // % พร้อมใช้งานของเสาที่เชื่อมตัวควบคุมแล้ว — ไม่มีเสาที่เชื่อมเลย = null (ไม่แต่งตัวเลข)
   function availability() {
-    if (!lights.length) return 0;
-    const good = lights.filter(l => l.status === "ok" || l.status === "warn").length;
-    return +(good / lights.length * 100).toFixed(1);
+    const m = lights.filter(monitored);
+    if (!m.length) return null;
+    return +(m.filter(l => l.status === "ok" || l.status === "warn").length / m.length * 100).toFixed(1);
   }
 
-  // พลังงานรายชั่วโมงของคืนนี้: ตามตาราง (หรี่ไฟ) เทียบกับเปิดเต็ม 100% ทั้งคืน
+  // พลังงานรายชั่วโมงของคืนนี้ — "ประมาณการ" จากวัตต์ของเสาที่ขึ้นทะเบียน × ตารางเวลา (ไม่ใช่ค่าที่วัดจริง)
   function energyProfile(day = new Date()) {
-    const working = lights.filter(l => l.status === "ok" || l.status === "warn");
+    const working = lights.filter(l => l.status !== "fault" && l.status !== "offline");
     const fullKW = working.reduce((s, l) => s + l.watt, 0) / 1000;
     const hours = [];
     for (let k = 0; k < 24; k++) {
@@ -208,7 +122,7 @@ TKT.Lights = (() => {
       hours.push({ h, actual: +(fullKW * lvl / 12).toFixed(1), full: +(fullKW * any / 12).toFixed(1) });
     }
     const actual = hours.reduce((s, x) => s + x.actual, 0), full = hours.reduce((s, x) => s + x.full, 0);
-    return { hours, actual, full, saved: full - actual, savedBaht: (full - actual) * TKT.config.tariffBahtPerKWh };
+    return { hours, actual, full, saved: full - actual, savedBaht: (full - actual) * TKT.config.tariffBahtPerKWh, poles: working.length };
   }
 
   // ---------------------------------------------------------------------------
@@ -216,14 +130,15 @@ TKT.Lights = (() => {
   // ---------------------------------------------------------------------------
   function draw(group, filter, onPick) {
     group.clearLayers();
-    const renderer = group._tktRenderer || (group._tktRenderer = L.canvas({ padding: 0.3, tolerance: 4 }));
+    const renderer = group._tktRenderer || (group._tktRenderer = L.canvas({ padding: 0.3, tolerance: 6 }));
     const now = new Date();
+    const rim = document.documentElement.dataset.theme === "light" ? "#ffffff" : "#0a101c";
     lights.filter(filter).forEach(l => {
-      const lvl = levelOf(l, now), st = TKT.lightStatus[l.status];
+      const lvl = levelOf(l, now), st = TKT.lightStatus[l.status] || TKT.lightStatus.unmonitored;
       if (lvl > 0) L.circleMarker([l.lat, l.lng], { renderer, radius: 4 + 5 * lvl, stroke: false, fillColor: "#FFE29A", fillOpacity: 0.08 + 0.1 * lvl, interactive: false }).addTo(group);
       const m = L.circleMarker([l.lat, l.lng], {
-        renderer, radius: l.status === "ok" ? 3.6 : 5.5, color: l.status === "ok" ? "rgba(10,16,28,.9)" : "#0a101c", weight: 1.5,
-        fillColor: l.status === "ok" && lvl > 0 ? "#FFE9A8" : st.color, fillOpacity: 1
+        renderer, radius: l.status === "ok" || l.status === "unmonitored" ? 4.6 : 6, color: rim, weight: 1.6,
+        fillColor: l.status === "ok" && lvl > 0 ? "#FFD25E" : st.color, fillOpacity: 1
       }).addTo(group);
       m.on("click", e => { L.DomEvent.stop(e); onPick && onPick(l, e.latlng); });
     });
@@ -232,8 +147,8 @@ TKT.Lights = (() => {
   function changed() { listeners.forEach(cb => cb()); }
 
   return {
-    build, startSim, command, setSchedule, counts, availability, energyProfile, levelOf, sunTimes, scheduledLevel, draw,
-    all: () => lights, get: id => lights.find(l => l.id === id), alerts: () => alerts, history7: () => history7,
+    build, applyTelemetry, setSchedule, counts, availability, energyProfile, levelOf, sunTimes, scheduledLevel, draw,
+    all: () => lights, get: id => lights.find(l => l.id === id), alerts: () => alerts,
     schedule: () => ({ ...schedule }),
     onChange: cb => listeners.push(cb)
   };

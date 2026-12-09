@@ -52,13 +52,13 @@ TKT.Charts = (() => {
 
   // วงแหวนเปอร์เซ็นต์
   function ring(svg, pct, label) {
-    const r = 50, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, pct / 100));
+    const r = 50, c = 2 * Math.PI * r, f = pct == null ? 0 : Math.max(0, Math.min(1, pct / 100));
     svg.innerHTML = `
       <defs><linearGradient id="ringG" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#3DDC84"/><stop offset="1" stop-color="#2BD9FE"/></linearGradient></defs>
-      <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="9"/>
+      <circle cx="60" cy="60" r="${r}" fill="none" class="ring-track" stroke-width="9"/>
       <circle cx="60" cy="60" r="${r}" fill="none" stroke="url(#ringG)" stroke-width="9" stroke-linecap="round"
         stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)" class="ring-arc"/>
-      <text x="60" y="60" text-anchor="middle" class="ring-val">${pct.toFixed(1)}%</text>
+      <text x="60" y="60" text-anchor="middle" class="ring-val">${pct == null ? "—" : pct.toFixed(1) + "%"}</text>
       <text x="60" y="78" text-anchor="middle" class="ring-lbl">${label}</text>`;
   }
 

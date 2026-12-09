@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TKT Infra · กองช่าง เทศบาลตำบลท่าคันโท</title>
   <meta name="theme-color" content="#060a14">
+  <script>
+    (function () {
+      try {
+        var p = localStorage.getItem("tkt.infra.theme.v1"); p = p === "light" || p === "auto" ? p : "dark";
+        document.documentElement.dataset.theme = p === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p;
+      } catch (e) { document.documentElement.dataset.theme = "dark"; }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -33,7 +41,7 @@
     </nav>
     <div class="rail-foot">
       <div class="motto">“เมืองน่าอยู่ โครงสร้างพร้อม บริการด้วยใจ”</div>
-      <div class="ver">v0.1 · ต้นแบบ</div>
+      <div class="ver">v0.2 · เริ่มใช้งานจริง</div>
     </div>
   </aside>
 
@@ -48,7 +56,12 @@
         <div class="tb-w"><i class="fas fa-sun"></i><div><b id="sunTimes">--:-- / --:--</b><span>พระอาทิตย์ขึ้น / ตก</span></div></div>
         <div class="tb-w" id="wxBox"><i class="fas fa-cloud-sun" id="wxIcon"></i><div><b id="wxTemp">--°C</b><span id="wxText">ท่าคันโท</span></div></div>
         <div class="tb-w tb-clock"><div><b id="clock">--:--</b><span id="dateTh">-</span></div></div>
-        <div class="tb-user" title="ผู้ใช้งาน"><i class="fas fa-user-astronaut"></i><div><b>ผู้อำนวยการกองช่าง</b><span><i class="dot ok"></i> ออนไลน์</span></div></div>
+        <div class="seg theme-seg" id="themeSeg" role="group" aria-label="ธีมหน้าจอ">
+          <button type="button" data-theme-pref="light" aria-pressed="false" title="ธีมสว่าง" aria-label="ธีมสว่าง"><i class="fas fa-sun"></i><span>สว่าง</span></button>
+          <button type="button" data-theme-pref="dark" aria-pressed="true" title="ธีมมืด" aria-label="ธีมมืด"><i class="fas fa-moon"></i><span>มืด</span></button>
+          <button type="button" data-theme-pref="auto" aria-pressed="false" title="ตามการตั้งค่าของเครื่อง" aria-label="ตามเครื่อง"><i class="fas fa-circle-half-stroke"></i><span>ตามเครื่อง</span></button>
+        </div>
+        <div class="tb-user" id="tbUser" title="ผู้ใช้งาน"><i class="fas fa-user-circle"></i><div><b id="tbUserName">ผู้ใช้งาน</b><span id="tbUserRole"></span></div></div>
       </div>
     </header>
 
@@ -64,7 +77,7 @@
         <article class="kpi">
           <div class="kpi-head"><i class="fas fa-lightbulb"></i> หลอดไฟสาธารณะ</div>
           <div class="kpi-val"><b id="kLights">0</b><small>ดวง</small></div>
-          <div class="kpi-foot"><span class="pill ok"><i class="fas fa-circle-check"></i> พร้อมใช้ <b id="kAvail">0%</b></span></div>
+          <div class="kpi-foot"><span class="pill off" id="kAvailPill"></span></div>
         </article>
         <article class="kpi">
           <div class="kpi-head"><i class="fas fa-moon"></i> ไฟที่ติดอยู่ขณะนี้</div>
@@ -77,7 +90,7 @@
           <div class="kpi-foot muted" id="kWONote">-</div>
         </article>
         <article class="kpi kpi-accent">
-          <div class="kpi-head"><i class="fas fa-bolt"></i> ประหยัดไฟคืนนี้ (หรี่ไฟ)</div>
+          <div class="kpi-head"><i class="fas fa-bolt"></i> ประหยัดไฟคืนนี้ (ประมาณการ)</div>
           <div class="kpi-val"><b id="kSaved">0</b><small>kWh</small></div>
           <div class="kpi-foot muted" id="kSavedNote">-</div>
         </article>
@@ -93,13 +106,12 @@
         </div>
 
         <div class="card light-card">
-          <div class="card-head"><h2><i class="fas fa-tower-broadcast"></i> ระบบไฟอัจฉริยะ</h2><span class="live"><i></i>LIVE</span></div>
+          <div class="card-head"><h2><i class="fas fa-tower-broadcast"></i> ระบบไฟอัจฉริยะ</h2></div>
           <div class="ring-wrap">
             <svg class="ring" viewBox="0 0 120 120" id="ringSvg" role="img" aria-label="ความพร้อมใช้งานหลอดไฟ"></svg>
             <ul class="status-list" id="statusList"></ul>
           </div>
-          <div class="sub-head">ความพร้อมใช้งานย้อนหลัง 7 วัน</div>
-          <div class="spark" id="spark7"></div>
+          <p class="hint">สถานะ “ยังไม่เชื่อมตัวควบคุม” = เสาที่สำรวจแล้วแต่ยังไม่มีอุปกรณ์ส่งสถานะ จึงยังไม่นับว่าปกติหรือผิดปกติ — ตัวเลขพร้อมใช้งานจะขึ้นเมื่อเชื่อมตัวควบคุมโคมจริง</p>
         </div>
 
         <div class="card alert-card">
@@ -110,7 +122,7 @@
 
       <div class="ov-bottom">
         <div class="card">
-          <div class="card-head"><h2><i class="fas fa-chart-area"></i> พลังงานไฟสาธารณะ คืนนี้</h2><span class="muted small">kW รายชั่วโมง</span></div>
+          <div class="card-head"><h2><i class="fas fa-chart-area"></i> พลังงานไฟสาธารณะ คืนนี้ (ประมาณการ)</h2><span class="muted small">kW รายชั่วโมง</span></div>
           <div class="chart" id="energyOv"></div>
         </div>
         <div class="card">
@@ -135,7 +147,7 @@
         <div class="card gis-side">
           <div class="side-block">
             <div class="side-title">ค้นหา</div>
-            <div class="search"><i class="fas fa-magnifying-glass"></i><input id="mapSearch" type="search" placeholder="ชื่อถนน / รหัสเสาไฟ เช่น TKT-L-0012" autocomplete="off"></div>
+            <div class="search"><i class="fas fa-magnifying-glass"></i><input id="mapSearch" type="search" placeholder="ชื่อถนน / รหัสเสาไฟ เช่น TKT-P-0012" autocomplete="off"></div>
             <ul class="search-res" id="mapSearchRes"></ul>
           </div>
           <div class="side-block">
@@ -153,7 +165,8 @@
           <div class="side-block">
             <div class="side-title">แหล่งข้อมูลถนน</div>
             <div class="src-info" id="srcInfo"></div>
-            <button class="btn" id="btnOSM"><i class="fas fa-cloud-arrow-down"></i> ดึงเส้นถนนจริงจาก OpenStreetMap</button>
+            <button class="btn" id="btnOSM"><i class="fas fa-cloud-arrow-down"></i> ดึงเส้นถนนจาก OpenStreetMap (ทางเลือก)</button>
+            <button class="btn" id="btnOSMClear" hidden><i class="fas fa-eraser"></i> ล้างเส้นที่ดึงจาก OpenStreetMap</button>
             <p class="hint">ถนนที่ OSM ไม่ระบุชนิดผิวจะ “ประมาณการ” จากประเภทถนน (เส้นจางกว่า) — คลิกเส้นบนแผนที่เพื่อยืนยัน/แก้ชนิดผิว หรือเดินสำรวจด้วย GPS</p>
           </div>
         </div>
@@ -173,34 +186,26 @@
             <div class="sched-row"><label>ระดับความสว่างขณะหรี่</label><input type="range" min="20" max="100" step="5" id="sDim"><b id="sDimVal">50%</b></div>
             <div class="sched-today" id="schedToday"></div>
           </div>
-          <div class="sub-head">สั่งงานทั้งระบบ / รายหมู่บ้าน <span class="muted small">(จำลอง downlink)</span></div>
-          <div class="cmd-row">
-            <select id="cmdZone"><option value="all">ทุกหมู่บ้าน</option></select>
-            <button class="btn sm" data-cmd="on"><i class="fas fa-power-off"></i> เปิด 100%</button>
-            <button class="btn sm" data-cmd="dim"><i class="fas fa-circle-half-stroke"></i> หรี่ 50%</button>
-            <button class="btn sm" data-cmd="off"><i class="fas fa-moon"></i> ปิด</button>
-            <button class="btn sm primary" data-cmd="auto"><i class="fas fa-wand-magic-sparkles"></i> อัตโนมัติ</button>
-          </div>
+          <p class="hint">ตารางนี้ใช้คำนวณประมาณการพลังงาน — การสั่งเปิด/ปิด/หรี่ไฟจริงจะทำได้เมื่อติดตั้งตัวควบคุมโคม (NEMA/Zhaga) และเชื่อมเข้าระบบแล้ว</p>
         </div>
         <div class="card">
-          <div class="card-head"><h2><i class="fas fa-chart-area"></i> โปรไฟล์พลังงาน 24 ชม. (เที่ยงวัน → เที่ยงวัน)</h2></div>
+          <div class="card-head"><h2><i class="fas fa-chart-area"></i> โปรไฟล์พลังงาน 24 ชม. (ประมาณการ)</h2></div>
           <div class="chart tall" id="energyLt"></div>
           <div class="energy-sum" id="energySum"></div>
         </div>
         <div class="card span2">
           <div class="card-head">
-            <h2><i class="fas fa-triangle-exclamation"></i> หลอดไฟที่ต้องดูแล</h2>
+            <h2><i class="fas fa-lightbulb"></i> ทะเบียนเสาไฟ</h2>
             <div class="seg" id="ltFilter">
-              <button aria-pressed="true" data-f="bad">ผิดปกติทั้งหมด</button>
-              <button aria-pressed="false" data-f="fault">เสีย/ดับ</button>
-              <button aria-pressed="false" data-f="warn">แจ้งเตือน</button>
-              <button aria-pressed="false" data-f="offline">ขาดการติดต่อ</button>
+              <button aria-pressed="true" data-f="all">ทั้งหมด</button>
+              <button aria-pressed="false" data-f="bad">ผิดปกติ</button>
+              <button aria-pressed="false" data-f="unmonitored">ยังไม่เชื่อมระบบ</button>
             </div>
           </div>
           <div class="table-wrap"><table class="tbl" id="ltTable"><thead><tr><th>รหัสเสา</th><th>สถานะ</th><th>สาเหตุ</th><th>ถนน</th><th>หมู่</th><th>วัตต์</th><th>สัญญาณ</th><th>ติดต่อล่าสุด</th><th></th></tr></thead><tbody></tbody></table></div>
         </div>
         <div class="card span2">
-          <div class="card-head"><h2><i class="fas fa-bell"></i> บันทึกเหตุการณ์ (uplink / downlink)</h2><span class="live"><i></i>LIVE</span></div>
+          <div class="card-head"><h2><i class="fas fa-bell"></i> บันทึกเหตุการณ์ (uplink / downlink)</h2></div>
           <ul class="alerts long" id="alertsLt"></ul>
         </div>
       </div>
@@ -226,11 +231,40 @@
 
     <!-- ============ งานซ่อม & คำร้อง ============ -->
     <section class="view" data-view="work" hidden>
+      <form class="card form-card" id="woForm" autocomplete="off">
+        <div class="card-head"><h2><i class="fas fa-plus"></i> เพิ่มใบงาน / คำร้อง</h2></div>
+        <div class="form-grid">
+          <label class="f-wide">เรื่อง<input class="inp" id="woTitle" required maxlength="200" placeholder="เช่น หลอดไฟดับ 3 ต้น หน้าโรงเรียน"></label>
+          <label>ประเภท<select class="inp" id="woCat"></select></label>
+          <label>ความเร่งด่วน<select class="inp" id="woPriority"><option value="med" selected>ปกติ</option><option value="high">ด่วน</option><option value="low">ไม่เร่งด่วน</option></select></label>
+          <label>แหล่งที่มา<select class="inp" id="woSource"></select></label>
+          <label>พื้นที่ / หมู่<input class="inp" id="woZone" maxlength="60" placeholder="เช่น หมู่ 3"></label>
+          <label>ผู้รับผิดชอบ<input class="inp" id="woTeam" maxlength="60" placeholder="เช่น ทีมไฟฟ้า"></label>
+          <label>พิกัด (ถ้ามี)<input class="inp" id="woLatLng" placeholder="16.9376, 103.2388"></label>
+        </div>
+        <button class="btn primary" type="submit"><i class="fas fa-plus"></i> เพิ่มใบงาน</button>
+        <span class="muted small"> ข้อมูลเก็บในเครื่องนี้ · ใบงานที่ใส่พิกัดจะขึ้นเป็นหมุดบนแผนที่</span>
+      </form>
       <div class="kanban" id="kanban"></div>
     </section>
 
     <!-- ============ โครงการ ============ -->
     <section class="view" data-view="projects" hidden>
+      <form class="card form-card" id="pjForm" autocomplete="off">
+        <div class="card-head"><h2><i class="fas fa-plus"></i> เพิ่มโครงการก่อสร้าง</h2></div>
+        <div class="form-grid">
+          <label class="f-wide">ชื่อโครงการ<input class="inp" id="pjName" required maxlength="200" placeholder="เช่น ก่อสร้างถนน คสล. สายบ้านนาตาล–หนองบัว"></label>
+          <label>ประเภท<select class="inp" id="pjType"></select></label>
+          <label>สถานะ<select class="inp" id="pjStatus"><option value="planned">เตรียมจัดซื้อจัดจ้าง</option><option value="ontrack" selected>ตามแผน</option><option value="late">ล่าช้า</option><option value="done">เสร็จสิ้น</option></select></label>
+          <label>งบประมาณ (บาท)<input class="inp" id="pjBudget" type="number" min="0" step="1000" placeholder="0"></label>
+          <label>เบิกจ่ายแล้ว (บาท)<input class="inp" id="pjSpent" type="number" min="0" step="1000" placeholder="0"></label>
+          <label>ความก้าวหน้า (%)<input class="inp" id="pjProg" type="number" min="0" max="100" placeholder="0"></label>
+          <label>กำหนดเสร็จ<input class="inp" id="pjDue" type="date"></label>
+          <label class="f-wide">ผู้รับจ้าง<input class="inp" id="pjContractor" maxlength="120" placeholder="เช่น หจก. … / ดำเนินการเอง"></label>
+        </div>
+        <button class="btn primary" type="submit"><i class="fas fa-plus"></i> เพิ่มโครงการ</button>
+        <span class="muted small"> ข้อมูลเก็บในเครื่องนี้</span>
+      </form>
       <div class="pj-grid" id="pjGrid"></div>
     </section>
 
@@ -272,7 +306,7 @@
           <div id="svPolePane" hidden>
             <div class="card">
               <div class="card-head"><h2><i class="fas fa-lightbulb"></i> ปักหมุดเสาไฟ</h2></div>
-              <p class="hint">ยืนที่โคนเสาแล้วกดบันทึก — ตำแหน่งเสาจริงจะแทนที่จุดจำลองบนแดชบอร์ด</p>
+              <p class="hint">ยืนที่โคนเสาแล้วกดบันทึก — เสาจะขึ้นทะเบียนบนแดชบอร์ดทันที (สถานะ “ยังไม่เชื่อมตัวควบคุม” จนกว่าจะติดตั้งตัวควบคุมโคม)</p>
               <input class="inp" id="svPoleRoad" placeholder="ถนน / ซอย">
               <div class="sv-fromto"><select class="inp" id="svPoleWatt"><option value="40">LED 40W</option><option value="60" selected>LED 60W</option><option value="100">LED 100W</option><option value="150">LED 150W</option><option value="36">ฟลูออเรสเซนต์ 36W</option></select>
               <input class="inp" id="svPoleNote" placeholder="หมายเหตุ เช่น โคมเอียง"></div>
