@@ -75,7 +75,7 @@ button, input, select { font: inherit; color: inherit; }
 .ver { margin-top: 6px; font-family: var(--display); font-size: 11px; color: var(--ink-3); letter-spacing: .1em; }
 
 /* ---------- พื้นที่หลัก ---------- */
-.main { min-width: 0; padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 24px; }
+.main { min-width: 0; padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 12px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tb-title h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: .01em; }
 .tb-org { background: linear-gradient(90deg, var(--accent), #9C8CFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -132,7 +132,7 @@ button, input, select { font: inherit; color: inherit; }
 .pill.ok { background: rgba(61, 220, 132, .12); color: #8ff0b8; }
 
 /* ---------- KPI ---------- */
-.kpis { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 22px; }
+.kpis { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 11px 22px; }
 .kpi { position: relative; overflow: hidden; padding: 14px 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(14px); }
 .kpi::after { content: ""; position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(rgba(43, 217, 254, .14), transparent 70%); }
 .kpi-accent { background: linear-gradient(135deg, rgba(124, 92, 255, .25), rgba(43, 217, 254, .1)); border-color: rgba(124, 92, 255, .35); }
@@ -152,7 +152,7 @@ button, input, select { font: inherit; color: inherit; }
 .swatch.unknown, .sw.unknown { background: repeating-linear-gradient(90deg, var(--c) 0 2px, transparent 2px 6px); }
 
 /* ---------- ศูนย์ควบคุม ---------- */
-.ov-grid { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: auto 1fr; gap: 22px; }
+.ov-grid { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: auto 1fr; gap: 11px 22px; }
 .map-card { grid-row: span 2; padding: 12px; display: flex; flex-direction: column; }
 .map-card .map-slot { flex: 1; min-height: 470px; }
 .map-slot { position: relative; border-radius: 12px; overflow: hidden; }
@@ -176,7 +176,7 @@ button, input, select { font: inherit; color: inherit; }
 .alerts li time { font-family: var(--display); font-size: 11.5px; color: var(--ink-3); }
 @keyframes slidein { from { opacity: 0; transform: translateY(-6px); } }
 
-.ov-bottom { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 22px; }
+.ov-bottom { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 11px 22px; }
 .chart { position: relative; height: 180px; }
 .chart.tall { height: 250px; }
 .chart svg { display: block; overflow: visible; }
@@ -240,7 +240,7 @@ button, input, select { font: inherit; color: inherit; }
 .survey-tip { background: rgba(10, 16, 30, .9); color: #fff; border: 1px solid var(--line-2); font-family: var(--display); }
 
 /* ---------- GIS เต็มจอ ---------- */
-.gis-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 22px; height: calc(100vh - 120px); min-height: 560px; }
+.gis-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 11px 22px; height: calc(100vh - 120px); min-height: 560px; }
 .gis-side { overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .gis-map { padding: 8px; display: flex; }
 .gis-map .map-slot { flex: 1; }
@@ -265,7 +265,7 @@ button, input, select { font: inherit; color: inherit; }
 .hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.55; margin: 8px 0 0; }
 
 /* ---------- ไฟอัจฉริยะ ---------- */
-.lt-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 22px; }
+.lt-grid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 11px 22px; }
 .span2 { grid-column: span 2; }
 .sched { display: flex; flex-direction: column; gap: 10px; }
 .sched-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
@@ -299,14 +299,14 @@ button, input, select { font: inherit; color: inherit; }
 .tbl-foot { padding: 10px 4px 0; font-size: 12px; color: var(--ink-3); }
 
 /* ---------- ทะเบียนถนน ---------- */
-.rd-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.rd-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px 22px; }
 .rd-card { padding: 14px 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); position: relative; overflow: hidden; }
 .rd-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); box-shadow: 0 0 16px var(--c); }
 .rd-card .kpi-val b { font-size: 28px; }
 .rd-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* ---------- Kanban ---------- */
-.kanban { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; align-items: start; }
+.kanban { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px 22px; align-items: start; }
 .kb-col { background: rgba(10, 16, 30, .55); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; min-height: 300px; }
 .kb-col h3 { margin: 0 0 10px; font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; }
 .kb-col h3 em { font-style: normal; font-family: var(--display); color: var(--ink-3); }
@@ -322,7 +322,7 @@ button, input, select { font: inherit; color: inherit; }
 .kb-actions button:hover { border-color: var(--accent); color: #fff; }
 
 /* ---------- โครงการ ---------- */
-.pj-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+.pj-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px 22px; }
 .pj-card h3 { margin: 0 0 4px; font-size: 15px; }
 .pj-card .pj-sub { color: var(--ink-3); font-size: 12px; }
 .pj-figs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
@@ -335,7 +335,7 @@ button, input, select { font: inherit; color: inherit; }
 .pj-state.planned { background: rgba(124, 92, 255, .16); color: #c3b5ff; }
 
 /* ---------- สำรวจ ---------- */
-.sv-wrap { display: grid; grid-template-columns: 1fr 380px; gap: 22px; }
+.sv-wrap { display: grid; grid-template-columns: 1fr 380px; gap: 11px 22px; }
 .sv-mapcard { display: flex; flex-direction: column; gap: 10px; }
 .sv-mapbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sv-map { position: relative; height: calc(100vh - 210px); min-height: 420px; border-radius: 12px; overflow: hidden; }
@@ -345,7 +345,8 @@ button, input, select { font: inherit; color: inherit; }
 .gps[data-state=good] { color: #8ff0b8; border-color: rgba(61, 220, 132, .45); }
 .gps[data-state=fair] { color: #ffd77a; border-color: rgba(255, 194, 51, .45); }
 .gps[data-state=poor], .gps[data-state=error] { color: #ff9aa5; border-color: rgba(255, 77, 94, .45); }
-.sv-side { display: flex; flex-direction: column; gap: 14px; }
+.sv-side { display: flex; flex-direction: column; gap: 11px; }
+.sv-side > div { display: flex; flex-direction: column; gap: 11px; }
 .inp { width: 100%; margin-bottom: 8px; }
 .sv-fromto { display: flex; gap: 8px; align-items: center; }
 .sv-fromto i { color: var(--ink-3); margin-bottom: 8px; }
@@ -586,4 +587,57 @@ html[data-theme="light"] .map-legend, html[data-theme="light"] .map-badge { bord
 html[data-theme="light"] .kb-col { background: #E6EEF9; }
 html[data-theme="light"] .rail { color: #EEF3FF; }
 html[data-theme="light"] .rail .brand-text b { color: #fff; }
-.view { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.view { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+
+/* วาดถนน / พิกัดไฟ */
+.sv-tools { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.sv-gen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.sv-gen label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-3); }
+#surveyMap.sv-draw, #surveyMap.sv-draw.leaflet-grab, #surveyMap.sv-draw .leaflet-interactive { cursor: crosshair !important; }
+.pole-dot { width: 16px; height: 16px; border-radius: 50%; background: #FFE29A; border: 2px solid #0b1220; box-shadow: 0 0 0 2px rgba(255, 226, 154, .45), 0 2px 6px rgba(0, 0, 0, .5); }
+.pole-dot.edit { cursor: grab; }
+html[data-theme="light"] .pole-dot { border-color: #14213A; }
+
+/* =====================================================================
+   ธีม Ember (Skill ember-dashboard): ถ่านดำ + ส้มไฟ สีเน้นสีเดียว
+   ===================================================================== */
+html[data-theme="ember"] {
+  --bg: #0E0F10; --surface: #1C1E20; --card: #1C1E20; --card-2: #26282A;
+  --line: rgba(255, 255, 255, .06); --line-2: rgba(255, 255, 255, .11);
+  --ink: #F4F4F5; --ink-2: #A9ABAF; --ink-3: #7E8186;
+  --accent: #F46232; --accent-2: #FF7A45;
+  --ok: #3DD68C; --warn: #F5A524; --bad: #F0524F; --off: #7E8186;
+  --r: 20px;
+}
+html[data-theme="ember"] .aurora { background: radial-gradient(45% 40% at 85% 0%, rgba(244, 98, 50, .10), transparent 70%); animation: none; }
+html[data-theme="ember"] .gridlines { opacity: .12; }
+html[data-theme="ember"] .rail { background: #16181A; border-right: 1px solid var(--line); }
+html[data-theme="ember"] .brand img { box-shadow: 0 0 0 2px rgba(244, 98, 50, .5); }
+html[data-theme="ember"] .nav-btn:hover { background: #26282A; }
+html[data-theme="ember"] .nav-btn.active { background: linear-gradient(135deg, #FF7A45, #F46232 45%, #D9481B); color: #fff; border-color: transparent; box-shadow: 0 10px 24px -8px rgba(244, 98, 50, .45); }
+html[data-theme="ember"] .nav-badge { background: rgba(255, 255, 255, .14); color: #fff; }
+html[data-theme="ember"] .tb-org { background: none; -webkit-text-fill-color: #fff; color: #fff; }
+html[data-theme="ember"] .tb-org b, html[data-theme="ember"] .tb-org span { color: inherit; }
+html[data-theme="ember"] .tb-w i { color: #F5A524; }
+html[data-theme="ember"] .card, html[data-theme="ember"] .kpi, html[data-theme="ember"] .tb-w, html[data-theme="ember"] .tb-user { background: #1C1E20; border-color: var(--line); backdrop-filter: none; box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px rgba(0, 0, 0, .35); }
+html[data-theme="ember"] .card::before { display: none; }
+html[data-theme="ember"] .kpi::after { background: radial-gradient(rgba(244, 98, 50, .14), transparent 70%); }
+html[data-theme="ember"] .kpi-accent { background: linear-gradient(135deg, #FF7A45 0%, #F46232 45%, #D9481B 100%); border-color: transparent; box-shadow: 0 12px 30px -8px rgba(244, 98, 50, .5); }
+html[data-theme="ember"] .kpi-accent, html[data-theme="ember"] .kpi-accent .kpi-head, html[data-theme="ember"] .kpi-accent .kpi-head i,
+html[data-theme="ember"] .kpi-accent .kpi-val b, html[data-theme="ember"] .kpi-accent .kpi-val small, html[data-theme="ember"] .kpi-accent .muted, html[data-theme="ember"] .kpi-accent .small { color: #fff; }
+html[data-theme="ember"] .kpi-val b { text-shadow: none; font-variant-numeric: tabular-nums; }
+html[data-theme="ember"] .card-head h2 i, html[data-theme="ember"] .kpi-head i { color: var(--accent); }
+html[data-theme="ember"] .btn.primary, html[data-theme="ember"] .sv-mark { background: linear-gradient(135deg, #FF7A45, #F46232 45%, #D9481B); color: #fff; box-shadow: 0 12px 30px -8px rgba(244, 98, 50, .5); }
+html[data-theme="ember"] .btn, html[data-theme="ember"] .icon-btn, html[data-theme="ember"] .chip { background: #26282A; }
+html[data-theme="ember"] .btn:hover, html[data-theme="ember"] .icon-btn:hover { background: #303234; }
+html[data-theme="ember"] .seg, html[data-theme="ember"] .theme-seg { background: #26282A; border-color: var(--line); }
+html[data-theme="ember"] .seg button[aria-pressed="true"], html[data-theme="ember"] .chip[aria-checked="true"] { background: #F46232; color: #fff; box-shadow: none; }
+html[data-theme="ember"] .status-list li, html[data-theme="ember"] .alerts li, html[data-theme="ember"] .wo-stat div, html[data-theme="ember"] .energy-sum div,
+html[data-theme="ember"] .pj-figs div, html[data-theme="ember"] .arch-col div, html[data-theme="ember"] .kb-col, html[data-theme="ember"] .arch-col, html[data-theme="ember"] .sv-saved li { background: #26282A; }
+html[data-theme="ember"] .stackbar, html[data-theme="ember"] .hbar-track, html[data-theme="ember"] .pbar { background: #303234; }
+html[data-theme="ember"] .tbl th { background: #26282A; color: var(--ink-2); }
+html[data-theme="ember"] .chart .grid { stroke: rgba(255, 255, 255, .05); }
+html[data-theme="ember"] .ring { filter: drop-shadow(0 0 10px rgba(244, 98, 50, .35)); }
+html[data-theme="ember"] .leaflet-container { background: #16181A; }
+html[data-theme="ember"] .pj-state.ontrack, html[data-theme="ember"] .pill.ok { background: rgba(61, 214, 140, .15); color: #3DD68C; }
+html[data-theme="ember"] .ring-track { stroke: rgba(255, 255, 255, .10); }

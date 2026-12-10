@@ -26,6 +26,13 @@ TKT.Survey = (() => {
   let map = null, savedLayer, draftLayer, meMarker, meCircle, watchId = null, fix = null, followMe = true;
   const listeners = [];
 
+  // วาดบนแผนที่ + สแนป
+  const PREF = "tkt.infra.sv.prefs.v1";
+  const prefs = Object.assign({ tap: true, snap: true }, load(PREF, {}));
+  const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+  let snapLayer, hiLayer, snapMarker, previewLine, snapSegs = [], snapRoadCount = 0, pickingRoad = false, genTarget = null;
+  const SNAP_PX = 14, PICK_PX = 30;
+
   function load(k, fb) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
   function persist() {
     try {
@@ -113,6 +120,28 @@ TKT.Survey = (() => {
       }
     });
 
+    // วาดบนแผนที่ / สแนป / พิกัดไฟ
+    $("svTapMode").checked = !!prefs.tap; $("svSnap").checked = !!prefs.snap;
+    $("svTapMode").addEventListener("change", () => { prefs.tap = $("svTapMode").checked; savePrefs(); renderSaved(); mapCursor(); });
+    $("svSnap").addEventListener("change", () => { prefs.snap = $("svSnap").checked; savePrefs(); rebuildSnap(); hideSnap(); });
+    $("svLoadRoads").addEventListener("click", loadRoads);
+    TKT.Roads.onChange(() => rebuildSnap());
+    $("svPoleAddLL").addEventListener("click", addPoleFromText);
+    $("svPoleLL").addEventListener("keydown", e => { if (e.key === "Enter") addPoleFromText(); });
+    $("svGenLine").addEventListener("change", () => {
+      const l = lines.find(x => x.id === $("svGenLine").value);
+      setGenTarget(l ? { name: lineName(l), coords: l.points.map(p => [p.lat, p.lng]) } : null);
+    });
+    $("svGenPick").addEventListener("click", () => {
+      pickingRoad = !pickingRoad;
+      $("svGenPick").classList.toggle("primary", pickingRoad);
+      $("svGenPick").innerHTML = pickingRoad ? '<i class="fas fa-hand-pointer"></i> คลิกที่ถนนบนแผนที่…' : '<i class="fas fa-hand-pointer"></i> เลือกถนนจากแผนที่';
+      if (pickingRoad && !snapRoadCount && !lines.length) toast("ยังไม่มีเส้นถนนในแผนที่ — กด “โหลดเส้นถนนจาก OSM” ก่อน");
+      mapCursor();
+    });
+    $("svGenBtn").addEventListener("click", generatePoles);
+    $("svGenUndo").addEventListener("click", undoGenerated);
+
     selectType(draft?.nextType || selType);
     selectCond(draft?.nextCond || selCond);
     renderPanels();
@@ -123,6 +152,167 @@ TKT.Survey = (() => {
     document.querySelectorAll("[data-svmode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.svmode === m)));
     $("svRoadPane").hidden = m !== "road";
     $("svPolePane").hidden = m !== "pole";
+    mapCursor(); hideSnap();
+  }
+
+  // ---------------------------------------------------------------------------
+  // สแนปกับเส้นถนน — เทียบระยะเป็นพิกเซลบนหน้าจอ (ซูมต่างกัน ระยะสแนปเท่ากัน)
+  // ---------------------------------------------------------------------------
+  function rebuildSnap() {
+    const roads = TKT.Roads.all();
+    snapSegs = [];
+    snapRoadCount = 0;
+    roads.forEach(r => {
+      if (r.src !== "survey") snapRoadCount++;
+      const c = r.coords;
+      for (let i = 1; i < c.length; i++) snapSegs.push({ a: c[i - 1], b: c[i], road: r });
+    });
+    if (snapLayer) {
+      snapLayer.clearLayers();
+      if ($("svSnap").checked) {
+        const renderer = L.canvas({ padding: 0.3 });
+        roads.filter(r => r.src !== "survey").forEach(r => L.polyline(r.coords, { renderer, color: "#34E5FF", weight: 2, opacity: .55, dashArray: "2 5", interactive: false }).addTo(snapLayer));
+      }
+    }
+    const info = $("svSnapInfo");
+    if (info) info.textContent = !$("svSnap").checked ? "สแนปปิดอยู่ — คลิกวางจุดตามตำแหน่งที่คลิกจริง (เหมาะกับถนนเส้นใหม่)"
+      : snapSegs.length ? `สแนปได้กับ ${snapRoadCount} เส้นถนนอ้างอิง (เส้นประสีฟ้า) และเส้นที่วาดไว้แล้ว`
+      : "ยังไม่มีเส้นถนนให้สแนป — กด “โหลดเส้นถนนจาก OSM” หรือปิดสแนปเพื่อวาดถนนเส้นใหม่";
+  }
+
+  // จุดบนเส้นถนนที่ใกล้เคาร์เซอร์สุดภายใน px พิกเซล; คืน {lat,lng,road,vertex} หรือ null
+  function snapAt(latlng, px = SNAP_PX) {
+    if (!map) return null;
+    const segs = snapSegs.slice();
+    if (draft && draft.points.length) {                      // จุด/เส้นที่กำลังวาดอยู่ก็สแนปได้ (ต่อปลายเส้น)
+      const dp = draft.points.map(p => [p.lat, p.lng]);
+      if (dp.length === 1) segs.push({ a: dp[0], b: dp[0], road: { name: lineName(draft), coords: dp } });
+      for (let i = 1; i < dp.length; i++) segs.push({ a: dp[i - 1], b: dp[i], road: { name: lineName(draft), coords: dp } });
+    }
+    const z = map.getZoom();
+    const mpp = 156543.03 * Math.cos(latlng.lat * Math.PI / 180) / Math.pow(2, z);
+    const dm = px * mpp * 1.6, dLat = dm / 111320, dLng = dm / (111320 * Math.cos(latlng.lat * Math.PI / 180));
+    const pr = ll => map.project(L.latLng(ll), z);   // พิกเซลทศนิยม (latLngToLayerPoint ปัดเป็นจำนวนเต็ม ทำให้พิกัดเพี้ยน ~2 ม.)
+    const P = pr(latlng);
+    let best = null, bestD = px + 0.001;
+    for (const s of segs) {
+      if ((s.a[0] < latlng.lat - dLat && s.b[0] < latlng.lat - dLat) || (s.a[0] > latlng.lat + dLat && s.b[0] > latlng.lat + dLat)) continue;
+      if ((s.a[1] < latlng.lng - dLng && s.b[1] < latlng.lng - dLng) || (s.a[1] > latlng.lng + dLng && s.b[1] > latlng.lng + dLng)) continue;
+      const A = pr(s.a), B = pr(s.b);
+      const vx = B.x - A.x, vy = B.y - A.y, len2 = vx * vx + vy * vy;
+      let t = len2 ? ((P.x - A.x) * vx + (P.y - A.y) * vy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const X = A.x + t * vx, Y = A.y + t * vy, d = Math.hypot(P.x - X, P.y - Y);
+      if (d < bestD) { bestD = d; best = { x: X, y: Y, road: s.road, vertex: false }; }
+    }
+    if (!best) return null;
+    // ใกล้จุดหักของเส้น (ปลายเส้น/ทางแยก) ภายใน 9px → ดูดไปที่จุดหักนั้น
+    let vBest = null, vD = 9;
+    for (const s of segs) {
+      for (const q of [s.a, s.b]) {
+        if (Math.abs(q[0] - latlng.lat) > dLat || Math.abs(q[1] - latlng.lng) > dLng) continue;
+        const Q = pr(q), d = Math.hypot(P.x - Q.x, P.y - Q.y);
+        if (d < vD) { vD = d; vBest = { x: Q.x, y: Q.y, road: s.road, vertex: true }; }
+      }
+    }
+    const r = vBest || best, ll = map.unproject(L.point(r.x, r.y), z);
+    return { lat: ll.lat, lng: ll.lng, road: r.road, vertex: r.vertex };
+  }
+
+  const useSnap = ev => $("svSnap").checked !== !!(ev && ev.originalEvent && ev.originalEvent.altKey);
+  function snapped(ev, px) { const s = useSnap(ev) ? snapAt(ev.latlng, px) : null; return s || ev.latlng; }
+
+  function hideSnap() { if (snapMarker) snapMarker.remove(); if (previewLine) previewLine.setLatLngs([]); }
+  function drawingActive() { return pickingRoad || ($("svTapMode").checked && ((mode === "road" && !!draft) || mode === "pole")); }
+  function mapCursor() { const m = $("surveyMap"); if (m) m.classList.toggle("sv-draw", drawingActive()); }
+
+  function onMove(ev) {
+    if (!drawingActive()) { hideSnap(); return; }
+    const s = useSnap(ev) ? snapAt(ev.latlng, pickingRoad ? PICK_PX : SNAP_PX) : null;
+    const at = s || ev.latlng;
+    if (s) snapMarker.setLatLng([s.lat, s.lng]).setStyle({ radius: s.vertex ? 11 : 8 }).addTo(map); else snapMarker.remove();
+    if (mode === "road" && draft && draft.points.length && !pickingRoad) {
+      const last = draft.points[draft.points.length - 1];
+      previewLine.setLatLngs([[last.lat, last.lng], [at.lat, at.lng]]);
+    } else previewLine.setLatLngs([]);
+  }
+
+  async function loadRoads() {
+    const b = $("svLoadRoads"), html = b.innerHTML;
+    b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังโหลด…';
+    try { const n = await TKT.Roads.importOSM(); toast(`โหลดเส้นถนน ${n} เส้นจาก OpenStreetMap แล้ว`); }
+    catch (e) { toast("โหลดเส้นถนนไม่สำเร็จ: " + (e && e.message ? e.message : e)); }
+    finally { b.disabled = false; b.innerHTML = html; }
+  }
+
+  // ---------------------------------------------------------------------------
+  // พิกัดไฟส่องสว่าง: พิมพ์/วางพิกัด + สร้างเรียงตามแนวถนน
+  // ---------------------------------------------------------------------------
+  function parseLL(s) {
+    const m = String(s || "").match(/(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)/);
+    if (!m) return null;
+    let a = +m[1], b = +m[2];
+    if (Math.abs(a) > 90) [a, b] = [b, a];       // ลองจิจูดมาก่อน → สลับ
+    return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lng: b } : null;
+  }
+  function addPoleFromText() {
+    const p = parseLL($("svPoleLL").value);
+    if (!p) { toast("อ่านพิกัดไม่ได้ — ใส่แบบ 16.937636, 103.238805 หรือวางลิงก์ Google Maps"); return; }
+    if (TKT.Roads.dist([p.lat, p.lng], TKT.config.center) > 25000 && !confirm("พิกัดนี้อยู่ห่างตัวเมืองท่าคันโทเกิน 25 กม. — ยืนยันว่าถูกต้อง?")) return;
+    addPole({ lat: p.lat, lng: p.lng, acc: null });
+    $("svPoleLL").value = "";
+    if (map) map.setView([p.lat, p.lng], Math.max(map.getZoom(), 18));
+  }
+
+  function setGenTarget(t) {
+    genTarget = t;
+    $("svGenTarget").textContent = t ? `เลือกแล้ว: ${t.name || "ถนนไม่ระบุชื่อ"} · ยาว ${fmtLen(TKT.Roads.lineLen(t.coords))}` : "ยังไม่ได้เลือกถนน";
+    if (hiLayer) { hiLayer.clearLayers(); if (t) L.polyline(t.coords, { color: "#FF3DCB", weight: 7, opacity: .8, interactive: false }).addTo(hiLayer); }
+  }
+
+  // เดินตามเส้น วางจุดทุก spacing เมตร (เยื้องซ้าย/ขวาตามทิศเส้น)
+  function alongLine(coords, spacing, side, off) {
+    const lat0 = coords[0][0], kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+    const xy = coords.map(c => [(c[1] - coords[0][1]) * kx, (c[0] - lat0) * ky]);
+    const out = []; let carry = 0, n = 0;
+    for (let i = 1; i < xy.length; i++) {
+      const [x1, y1] = xy[i - 1], [x2, y2] = xy[i], L2 = Math.hypot(x2 - x1, y2 - y1);
+      if (!L2) continue;
+      const ux = (x2 - x1) / L2, uy = (y2 - y1) / L2;
+      let d = carry;
+      while (d <= L2 + 1e-6) {
+        const sgn = side === "left" ? 1 : side === "right" ? -1 : side === "alt" ? (n % 2 ? -1 : 1) : 0;
+        const x = x1 + ux * d + (-uy) * off * sgn, y = y1 + uy * d + ux * off * sgn;
+        out.push({ lat: lat0 + y / ky, lng: coords[0][1] + x / kx }); n++;
+        d += spacing;
+      }
+      carry = d - L2;
+    }
+    return out;
+  }
+
+  function generatePoles() {
+    if (!genTarget || genTarget.coords.length < 2) { toast("เลือกถนนก่อน (จากรายการเส้นที่วาดไว้ หรือกด “เลือกถนนจากแผนที่”)"); return; }
+    const spacing = Math.max(5, Math.min(200, +$("svGenSpace").value || 30)), off = Math.max(0, Math.min(30, +$("svGenOff").value || 0));
+    const pts = alongLine(genTarget.coords, spacing, $("svGenSide").value, off);
+    if (!pts.length) { toast("สร้างไม่ได้ — เส้นสั้นเกินไป"); return; }
+    if (pts.length > 500) { toast(`จะได้ ${pts.length} ต้น (เกิน 500) — เพิ่มระยะห่างหรือเลือกถนนที่สั้นลง`); return; }
+    const batch = "B" + Date.now().toString(36), at = new Date().toISOString();
+    pts.forEach((p, i) => poles.push({
+      id: "PL-" + Date.now().toString(36) + "-" + i, lat: +p.lat.toFixed(7), lng: +p.lng.toFixed(7), acc: null, at, batch,
+      road: genTarget.name || $("svPoleRoad").value.trim(), watt: +$("svPoleWatt").value, note: `สร้างอัตโนมัติ ทุก ${spacing} ม.`
+    }));
+    changed(); renderSaved();
+    toast(`สร้างเสาไฟ ${pts.length} ต้น ตามแนว ${genTarget.name || "ถนน"} แล้ว`);
+  }
+
+  function undoGenerated() {
+    const last = poles.slice().reverse().find(p => p.batch);
+    if (!last) { toast("ไม่มีชุดที่สร้างอัตโนมัติให้ลบ"); return; }
+    const n = poles.filter(p => p.batch === last.batch).length;
+    poles = poles.filter(p => p.batch !== last.batch);
+    changed(); renderSaved();
+    toast(`ลบเสาไฟชุดล่าสุด ${n} ต้นแล้ว`);
   }
 
   function ensureMap() {
@@ -132,15 +322,31 @@ TKT.Survey = (() => {
     Object.values(TKT.baseMaps).forEach(b => { base[b.label] = L.layerGroup(b.layers.map(([u, o]) => L.tileLayer(u, o))); });
     base[TKT.baseMaps.hybrid.label].addTo(map);
     L.control.layers(base, null, { position: "topright" }).addTo(map);
+    snapLayer = L.layerGroup().addTo(map);
     savedLayer = L.layerGroup().addTo(map);
+    hiLayer = L.layerGroup().addTo(map);
     draftLayer = L.layerGroup().addTo(map);
+    snapMarker = L.circleMarker([0, 0], { radius: 8, color: "#FF3DCB", weight: 3, fillColor: "#fff", fillOpacity: .5, interactive: false });
+    previewLine = L.polyline([], { color: "#fff", weight: 3, dashArray: "5 7", opacity: .9, interactive: false }).addTo(map);
     map.on("dragstart", () => { followMe = false; });
+    map.on("mousemove", onMove);
+    map.on("mouseout", hideSnap);
     map.on("click", e => {
+      if (pickingRoad) {
+        const s = snapAt(e.latlng, PICK_PX);
+        if (!s) { toast("ไม่พบเส้นถนนใกล้จุดที่คลิก — ลองคลิกให้ใกล้เส้นขึ้น หรือโหลดเส้นถนนจาก OSM"); return; }
+        pickingRoad = false; $("svGenPick").classList.remove("primary"); $("svGenPick").innerHTML = '<i class="fas fa-hand-pointer"></i> เลือกถนนจากแผนที่';
+        $("svGenLine").value = ""; setGenTarget({ name: s.road.name, coords: s.road.coords }); mapCursor(); hideSnap();
+        return;
+      }
       if (!$("svTapMode").checked) return;
-      const p = { lat: e.latlng.lat, lng: e.latlng.lng, acc: null };
+      const ll = snapped(e);
+      const p = { lat: ll.lat, lng: ll.lng, acc: null };
       if (mode === "road" && draft) addPoint(p);
       else if (mode === "pole") addPole(p);
+      else if (mode === "road") toast("กรอกชื่อถนน (หรือ จาก–ถึง) แล้วกด “เริ่มสำรวจ” ก่อนจึงจะวาดเส้นได้");
     });
+    rebuildSnap(); mapCursor();
     renderSaved(); renderDraft();
   }
 
@@ -283,7 +489,7 @@ TKT.Survey = (() => {
     $("svStartCard").hidden = !!draft;
     $("svActiveCard").hidden = !draft;
     if (draft) { selectType(draft.nextType || selType); selectCond(draft.nextCond || selCond); }
-    renderDraft(); renderSaved();
+    renderDraft(); renderSaved(); mapCursor();
   }
 
   function renderMarkButtons() {
@@ -321,9 +527,22 @@ TKT.Survey = (() => {
     if (savedLayer) {
       savedLayer.clearLayers();
       lines.forEach(l => drawLine(savedLayer, l, false));
-      poles.forEach((p, i) => L.circleMarker([p.lat, p.lng], { radius: 7, color: "#0b1220", weight: 2, fillColor: "#FFE29A", fillOpacity: 1 })
-        .addTo(savedLayer).bindTooltip(`เสา ${i + 1}${p.road ? " · " + esc(p.road) : ""}`, { direction: "top", className: "survey-tip" }));
+      const edit = $("svTapMode").checked;
+      poles.forEach((p, i) => {
+        const m = L.marker([p.lat, p.lng], { draggable: edit, icon: L.divIcon({ className: "", html: `<div class="pole-dot${edit ? " edit" : ""}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) })
+          .addTo(savedLayer).bindTooltip(`เสา ${i + 1}${p.road ? " · " + esc(p.road) : ""}`, { direction: "top", className: "survey-tip", offset: [0, -8] });
+        m.on("dragend", e => {
+          let ll = m.getLatLng();
+          const sn = $("svSnap").checked && !(e.originalEvent && e.originalEvent.altKey) ? snapAt(ll) : null;
+          if (sn) ll = L.latLng(sn.lat, sn.lng);
+          p.lat = +ll.lat.toFixed(7); p.lng = +ll.lng.toFixed(7); p.acc = null; p.movedAt = new Date().toISOString();
+          changed(); renderSaved();
+        });
+      });
+      rebuildSnap();
     }
+    const gl = $("svGenLine");
+    if (gl) { const cur = gl.value; gl.innerHTML = '<option value="">— เลือกเส้นที่วาดไว้ —</option>' + lines.map(l => `<option value="${l.id}">${esc(lineName(l))}</option>`).join(""); gl.value = lines.some(l => l.id === cur) ? cur : ""; }
     $("svCount").textContent = `${lines.length} สาย · ${poles.length} เสา`;
     const li = lines.slice().reverse().map(l => {
       const used = [...new Set(l.segments.map(s => s.type))].map(id => `<span class="swatch ${id}" title="${T(id).label}" style="--c:${T(id).color}"></span>`).join("");
@@ -373,7 +592,7 @@ TKT.Survey = (() => {
   }
 
   return {
-    init, show, hide, toGeoJSON, roadFeatures,
+    init, show, hide, toGeoJSON, roadFeatures, setMode, _map: () => map,
     poles: () => poles,
     onChange: cb => listeners.push(cb)
   };

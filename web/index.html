@@ -8,7 +8,7 @@
   <script>
     (function () {
       try {
-        var p = localStorage.getItem("tkt.infra.theme.v1"); p = p === "light" || p === "auto" ? p : "dark";
+        var p = localStorage.getItem("tkt.infra.theme.v1"); p = p === "light" || p === "auto" || p === "ember" ? p : "dark";
         document.documentElement.dataset.theme = p === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p;
       } catch (e) { document.documentElement.dataset.theme = "dark"; }
     })();
@@ -36,7 +36,7 @@
       <button class="nav-btn" data-view="roads"><i class="fas fa-road"></i><span>ทะเบียนถนน</span></button>
       <button class="nav-btn" data-view="work"><i class="fas fa-screwdriver-wrench"></i><span>งานซ่อม & คำร้อง</span><em class="nav-badge" id="navWork">0</em></button>
       <button class="nav-btn" data-view="projects"><i class="fas fa-helmet-safety"></i><span>โครงการก่อสร้าง</span></button>
-      <button class="nav-btn" data-view="survey"><i class="fas fa-person-walking-arrow-right"></i><span>สำรวจภาคสนาม</span></button>
+      <button class="nav-btn" data-view="survey"><i class="fas fa-person-walking-arrow-right"></i><span>วาดถนน & พิกัดไฟ</span></button>
       <button class="nav-btn" data-view="systems"><i class="fas fa-diagram-project"></i><span>ระบบของกองช่าง</span></button>
     </nav>
     <div class="rail-foot">
@@ -59,6 +59,7 @@
         <div class="seg theme-seg" id="themeSeg" role="group" aria-label="ธีมหน้าจอ">
           <button type="button" data-theme-pref="light" aria-pressed="false" title="ธีมสว่าง" aria-label="ธีมสว่าง"><i class="fas fa-sun"></i><span>สว่าง</span></button>
           <button type="button" data-theme-pref="dark" aria-pressed="true" title="ธีมมืด" aria-label="ธีมมืด"><i class="fas fa-moon"></i><span>มืด</span></button>
+          <button type="button" data-theme-pref="ember" aria-pressed="false" title="ธีม Ember (ถ่านดำ + ส้มไฟ)" aria-label="ธีม Ember"><i class="fas fa-fire"></i><span>Ember</span></button>
           <button type="button" data-theme-pref="auto" aria-pressed="false" title="ตามการตั้งค่าของเครื่อง" aria-label="ตามเครื่อง"><i class="fas fa-circle-half-stroke"></i><span>ตามเครื่อง</span></button>
         </div>
         <div class="tb-user" id="tbUser" title="ผู้ใช้งาน"><i class="fas fa-user-circle"></i><div><b id="tbUserName">ผู้ใช้งาน</b><span id="tbUserRole"></span></div></div>
@@ -196,6 +197,7 @@
         <div class="card span2">
           <div class="card-head">
             <h2><i class="fas fa-lightbulb"></i> ทะเบียนเสาไฟ</h2>
+            <button class="btn sm primary" id="btnAddPole" type="button"><i class="fas fa-plus"></i> เพิ่มพิกัดเสาไฟ</button>
             <div class="seg" id="ltFilter">
               <button aria-pressed="true" data-f="all">ทั้งหมด</button>
               <button aria-pressed="false" data-f="bad">ผิดปกติ</button>
@@ -277,7 +279,12 @@
             <div class="gps" id="svGps" data-state="wait"><i class="fas fa-satellite"></i> <span id="svGpsText">GPS</span></div>
           </div>
           <div class="sv-map"><div id="surveyMap"></div><button class="sv-locate" id="svLocate" aria-label="ไปที่ตำแหน่งของฉัน"><i class="fas fa-crosshairs"></i></button></div>
-          <label class="toggle"><input type="checkbox" id="svTapMode"> <span>ปักจุดด้วยการแตะบนแผนที่ (เมื่อ GPS ไม่แม่น / ทำงานในสำนักงาน)</span></label>
+          <div class="sv-tools">
+            <label class="toggle"><input type="checkbox" id="svTapMode" checked> <span><i class="fas fa-pen-ruler"></i> วาด/ปักด้วยการคลิกบนแผนที่ (ไม่ใช้ GPS)</span></label>
+            <label class="toggle"><input type="checkbox" id="svSnap" checked> <span><i class="fas fa-magnet"></i> สแนปกับถนนในแผนที่ <small class="muted">(กด Alt ค้างเพื่อสลับชั่วคราว)</small></span></label>
+            <button class="btn sm" id="svLoadRoads" type="button"><i class="fas fa-cloud-arrow-down"></i> โหลดเส้นถนนจาก OSM</button>
+          </div>
+          <div class="muted small" id="svSnapInfo"></div>
         </div>
         <div class="sv-side">
           <div id="svRoadPane">
@@ -293,7 +300,8 @@
               <div class="chips" id="svTypes" role="radiogroup" aria-label="ชนิดผิวถนน"></div>
               <div class="sub-head">สภาพ</div>
               <div class="chips" id="svConds" role="radiogroup" aria-label="สภาพถนน"></div>
-              <button class="sv-mark" id="svMark"><i class="fas fa-location-dot"></i> มาร์กจุดตรงนี้</button>
+              <p class="hint" id="svDrawHint"><i class="fas fa-hand-pointer"></i> คลิกบนแผนที่เพื่อต่อเส้นถนนทีละจุด (ปิดสแนปเมื่อจะสร้างถนนเส้นใหม่ที่ยังไม่มีในแผนที่) · หรือใช้ปุ่มด้านล่างมาร์กจากตำแหน่ง GPS</p>
+              <button class="sv-mark" id="svMark"><i class="fas fa-location-dot"></i> มาร์กจุดตรงนี้ (GPS)</button>
               <div class="sv-actions">
                 <button class="btn sm" id="svUndo"><i class="fas fa-rotate-left"></i> ลบจุดล่าสุด</button>
                 <button class="btn sm" id="svCancel"><i class="fas fa-times"></i> ยกเลิก</button>
@@ -310,7 +318,25 @@
               <input class="inp" id="svPoleRoad" placeholder="ถนน / ซอย">
               <div class="sv-fromto"><select class="inp" id="svPoleWatt"><option value="40">LED 40W</option><option value="60" selected>LED 60W</option><option value="100">LED 100W</option><option value="150">LED 150W</option><option value="36">ฟลูออเรสเซนต์ 36W</option></select>
               <input class="inp" id="svPoleNote" placeholder="หมายเหตุ เช่น โคมเอียง"></div>
-              <button class="sv-mark" id="svPoleMark"><i class="fas fa-location-dot"></i> บันทึกเสาไฟตรงนี้</button>
+              <button class="sv-mark" id="svPoleMark"><i class="fas fa-location-dot"></i> บันทึกเสาไฟตรงนี้ (GPS)</button>
+              <p class="hint"><i class="fas fa-hand-pointer"></i> หรือคลิกบนแผนที่เพื่อวางเสาไฟ · ลากหมุดเพื่อย้ายตำแหน่ง</p>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2><i class="fas fa-location-crosshairs"></i> เพิ่มด้วยพิกัด</h2></div>
+              <div class="sv-fromto"><input class="inp" id="svPoleLL" placeholder="16.937636, 103.238805 หรือลิงก์ Google Maps"><button class="btn sm" id="svPoleAddLL" type="button">เพิ่ม</button></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2><i class="fas fa-ruler-horizontal"></i> สร้างพิกัดไฟตามแนวถนน</h2></div>
+              <p class="hint">เลือกเส้นถนน (ที่วาดไว้ หรือคลิกเลือกจากแผนที่) แล้วระบบจะวางเสาไฟเรียงตามระยะที่กำหนด ใช้ชนิด/วัตต์ตามด้านบน</p>
+              <select class="inp" id="svGenLine"><option value="">— เลือกเส้นที่วาดไว้ —</option></select>
+              <button class="btn sm wide" id="svGenPick" type="button"><i class="fas fa-hand-pointer"></i> เลือกถนนจากแผนที่</button>
+              <div class="muted small" id="svGenTarget">ยังไม่ได้เลือกถนน</div>
+              <div class="sv-gen">
+                <label>ระยะห่าง (ม.)<input class="inp" id="svGenSpace" type="number" min="5" max="200" value="30"></label>
+                <label>ตำแหน่ง<select class="inp" id="svGenSide"><option value="center">กลางเส้น</option><option value="left">ซ้าย</option><option value="right">ขวา</option><option value="alt">สลับซ้าย-ขวา</option></select></label>
+                <label>เยื้อง (ม.)<input class="inp" id="svGenOff" type="number" min="0" max="30" value="3"></label>
+              </div>
+              <div class="sv-actions"><button class="btn sm primary" id="svGenBtn" type="button"><i class="fas fa-wand-magic-sparkles"></i> สร้างเสาไฟ</button><button class="btn sm" id="svGenUndo" type="button"><i class="fas fa-rotate-left"></i> ลบชุดล่าสุด</button></div>
             </div>
           </div>
           <div class="card">

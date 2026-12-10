@@ -38,12 +38,12 @@
   // ===========================================================================
   // ธีม สว่าง / มืด / ตามเครื่อง
   // ===========================================================================
-  const themePref = () => { const p = localStorage.getItem(THEME_KEY); return p === "light" || p === "auto" ? p : "dark"; };
+  const themePref = () => { const p = localStorage.getItem(THEME_KEY); return p === "light" || p === "auto" || p === "ember" ? p : "dark"; };
   const themeNow = pref => pref === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : pref;
   function applyTheme(pref, fromUser) {
     const th = themeNow(pref);
     document.documentElement.dataset.theme = th;
-    const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = th === "light" ? "#EEF2F8" : "#060a14";
+    const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = th === "light" ? "#EEF2F8" : th === "ember" ? "#0E0F10" : "#060a14";
     document.querySelectorAll("#themeSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themePref === pref)));
     if (typeof setBaseForTheme === "function") setBaseForTheme(th, fromUser);
     if (typeof drawRoads === "function" && map) { drawRoads(); drawLights(); }
@@ -212,7 +212,7 @@
   // สลับหน้า
   // ===========================================================================
   const TITLES = { overview: "ศูนย์ควบคุมโครงสร้างพื้นฐาน", map: "แผนที่ GIS ถนน & ไฟฟ้าสาธารณะ", lights: "ระบบไฟสาธารณะอัจฉริยะ", roads: "ทะเบียนถนน",
-    work: "งานซ่อม & คำร้องประชาชน", projects: "โครงการก่อสร้าง", survey: "สำรวจภาคสนามด้วย GPS", systems: "พิมพ์เขียวระบบของกองช่าง" };
+    work: "งานซ่อม & คำร้องประชาชน", projects: "โครงการก่อสร้าง", survey: "วาดถนน & สร้างพิกัดไฟส่องสว่าง", systems: "พิมพ์เขียวระบบของกองช่าง" };
   function go(view) {
     state.view = view;
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -632,11 +632,14 @@
     if (bad !== lastBad) { lastBad = bad; drawLights(); renderWOmini(); drawWO(); renderFilters(); if (state.view === "lights") renderLightTable(); if (state.view === "work") renderWork(); }
   });
   TKT.Roads.onChange(() => { drawRoads(); renderAll(); });
-  let poleCount = TKT.Survey.poles().length;
+  const poleSig = () => TKT.Survey.poles().map(p => p.id + ":" + p.lat + "," + p.lng).join("|");
+  let poleCount = poleSig();
   TKT.Survey.onChange(() => {
     drawRoads(); renderRoadKPI();
-    if (TKT.Survey.poles().length !== poleCount) { poleCount = TKT.Survey.poles().length; TKT.Lights.build(); drawLights(); }
+    if (poleSig() !== poleCount) { poleCount = poleSig(); TKT.Lights.build(); drawLights(); if (state.view === "lights") renderLightsView(); }
   });
+  const addPoleBtn = document.getElementById("btnAddPole");
+  if (addPoleBtn) addPoleBtn.addEventListener("click", () => { go("survey"); TKT.Survey.setMode("pole"); });
 
   TKT.Lights.build();
   drawRoads(); drawLights(); drawWO(); renderAll();
