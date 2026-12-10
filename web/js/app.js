@@ -38,7 +38,7 @@
   // ===========================================================================
   // ธีม สว่าง / มืด / ตามเครื่อง
   // ===========================================================================
-  const themePref = () => { const p = localStorage.getItem(THEME_KEY); return p === "light" || p === "auto" || p === "ember" ? p : "dark"; };
+  const themePref = () => { const p = localStorage.getItem(THEME_KEY); return p === "light" || p === "auto" || p === "dark" ? p : "ember"; };
   const themeNow = pref => pref === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : pref;
   function applyTheme(pref, fromUser) {
     const th = themeNow(pref);

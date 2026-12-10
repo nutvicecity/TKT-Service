@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TKT Infra · กองช่าง เทศบาลตำบลท่าคันโท</title>
-  <meta name="theme-color" content="#060a14">
+  <meta name="theme-color" content="#0E0F10">
   <script>
     (function () {
       try {
-        var p = localStorage.getItem("tkt.infra.theme.v1"); p = p === "light" || p === "auto" || p === "ember" ? p : "dark";
+        var p = localStorage.getItem("tkt.infra.theme.v1"); p = p === "light" || p === "auto" || p === "ember" || p === "dark" ? p : "ember";
         document.documentElement.dataset.theme = p === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p;
-      } catch (e) { document.documentElement.dataset.theme = "dark"; }
+      } catch (e) { document.documentElement.dataset.theme = "ember"; }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,8 +58,8 @@
         <div class="tb-w tb-clock"><div><b id="clock">--:--</b><span id="dateTh">-</span></div></div>
         <div class="seg theme-seg" id="themeSeg" role="group" aria-label="ธีมหน้าจอ">
           <button type="button" data-theme-pref="light" aria-pressed="false" title="ธีมสว่าง" aria-label="ธีมสว่าง"><i class="fas fa-sun"></i><span>สว่าง</span></button>
-          <button type="button" data-theme-pref="dark" aria-pressed="true" title="ธีมมืด" aria-label="ธีมมืด"><i class="fas fa-moon"></i><span>มืด</span></button>
-          <button type="button" data-theme-pref="ember" aria-pressed="false" title="ธีม Ember (ถ่านดำ + ส้มไฟ)" aria-label="ธีม Ember"><i class="fas fa-fire"></i><span>Ember</span></button>
+          <button type="button" data-theme-pref="dark" aria-pressed="false" title="ธีมมืด" aria-label="ธีมมืด"><i class="fas fa-moon"></i><span>มืด</span></button>
+          <button type="button" data-theme-pref="ember" aria-pressed="true" title="ธีม Ember (ถ่านดำ + ส้มไฟ)" aria-label="ธีม Ember"><i class="fas fa-fire"></i><span>Ember</span></button>
           <button type="button" data-theme-pref="auto" aria-pressed="false" title="ตามการตั้งค่าของเครื่อง" aria-label="ตามเครื่อง"><i class="fas fa-circle-half-stroke"></i><span>ตามเครื่อง</span></button>
         </div>
         <div class="tb-user" id="tbUser" title="ผู้ใช้งาน"><i class="fas fa-user-circle"></i><div><b id="tbUserName">ผู้ใช้งาน</b><span id="tbUserRole"></span></div></div>
