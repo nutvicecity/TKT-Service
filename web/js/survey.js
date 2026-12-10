@@ -131,6 +131,13 @@ TKT.Survey = (() => {
     $("svTapMode").addEventListener("change", () => { prefs.tap = $("svTapMode").checked; savePrefs(); renderSaved(); mapCursor(); updateHint(); });
     $("svSnap").addEventListener("change", () => { prefs.snap = $("svSnap").checked; savePrefs(); rebuildSnap(); hideSnap(); });
     $("svLoadRoads").addEventListener("click", loadRoads);
+    $("svImportRoads").addEventListener("click", () => $("svImportFile").click());
+    $("svImportFile").addEventListener("change", async ev => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
+      if (!f) return;
+      try { const n = TKT.Roads.importText(await f.text()); toast("นำเข้าเส้นถนน " + n + " เส้นจากไฟล์แล้ว"); }
+      catch (e) { toast("นำเข้าไม่สำเร็จ: " + (e && e.message ? e.message : e)); }
+    });
     TKT.Roads.onChange(() => rebuildSnap());
     $("svPoleAddLL").addEventListener("click", addPoleFromText);
     $("svPoleLL").addEventListener("keydown", e => { if (e.key === "Enter") addPoleFromText(); });

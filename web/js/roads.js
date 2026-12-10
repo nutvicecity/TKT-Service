@@ -10,7 +10,10 @@ TKT.Roads = (() => {
   const OVERRIDES = "tkt.infra.road.overrides.v1";
   const OVERPASS = [
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter"
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.nchc.org.tw/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
   ];
 
   let base = [];            // ถนนที่ดึงจาก OSM (ว่างจนกว่าจะกดดึง)
@@ -80,8 +83,9 @@ TKT.Roads = (() => {
       way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|road)$"]
          ["service"!~"driveway|parking_aisle|drive-through"]["access"!~"private|no"](${s},${w},${n},${e});
       out tags geom;`;
-    let lastErr;
+    const errs = [];
     for (const url of OVERPASS) {
+      const host = url.replace(/^https?:\/\//, "").split("/")[0];
       try {
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), 45000);
@@ -89,16 +93,50 @@ TKT.Roads = (() => {
           headers: { "Content-Type": "application/x-www-form-urlencoded" } });
         clearTimeout(timer);
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const roads = fromOverpass(await res.json());
+        const text = await res.text();
+        let json;
+        try { json = JSON.parse(text); } catch (x) { throw new Error("เซิร์ฟเวอร์ตอบผิดรูปแบบ (ไม่พร้อมใช้งาน)"); }
+        if (json && json.error) throw new Error(/banned/i.test(json.error) ? "ถูกบล็อกการใช้งาน" : String(json.error).slice(0, 60));
+        const roads = fromOverpass(json);
         if (!roads.length) throw new Error("ไม่พบถนนในกรอบพื้นที่");
         fetchedAt = new Date().toISOString();
         save(OSM_CACHE, { fetchedAt, bbox: TKT.config.bbox, roads });
         base = roads; mode = "osm";
         changed();
         return roads.length;
-      } catch (err) { lastErr = err; }
+      } catch (err) { errs.push(host + ": " + (err && err.name === "AbortError" ? "หมดเวลา" : err && err.message ? err.message : err)); }
     }
-    throw lastErr;
+    throw new Error("เซิร์ฟเวอร์ OSM ฟรีใช้ไม่ได้ในขณะนี้ — ลอง “นำเข้าไฟล์ถนน” แทน (" + errs.join(" | ") + ")");
+  }
+
+  // นำเข้าจากไฟล์: Overpass JSON (ดาวน์โหลดจาก overpass-turbo.eu → Export → raw OSM data) หรือ GeoJSON เส้น (LineString/MultiLineString)
+  function importText(text) {
+    let json;
+    try { json = JSON.parse(text); } catch (e) { throw new Error("ไฟล์ไม่ใช่ JSON/GeoJSON"); }
+    let roads;
+    if (json && Array.isArray(json.elements)) roads = fromOverpass(json);
+    else if (json && (json.type === "FeatureCollection" || json.type === "Feature")) {
+      const feats = json.type === "Feature" ? [json] : json.features || [];
+      roads = [];
+      feats.forEach((f, i) => {
+        const g = f.geometry || {}, p = f.properties || {};
+        const lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+        lines.forEach((ln, j) => {
+          const coords = ln.map(c => [+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]).filter(c => isFinite(c[0]) && isFinite(c[1]));
+          if (coords.length < 2) return;
+          const t = p.highway;
+          roads.push({ id: "imp-" + (p["@id"] || p.id || i) + "-" + j, name: p["name:th"] || p.name || "", ref: p.ref || "",
+            type: SURFACE[p.surface] || GUESS[t] || "unknown", src: SURFACE[p.surface] ? "osm" : "estimate", highway: t || "road",
+            owner: DOH.has(t) ? "doh" : "local", lanes: null, widthM: null, condition: null, coords, lengthM: lineLen(coords) });
+        });
+      });
+    } else throw new Error("ไม่รู้จักรูปแบบไฟล์");
+    if (!roads.length) throw new Error("ไม่พบเส้นถนนในไฟล์");
+    fetchedAt = new Date().toISOString();
+    save(OSM_CACHE, { fetchedAt, bbox: TKT.config.bbox, roads });
+    base = roads; mode = "osm";
+    changed();
+    return roads.length;
   }
 
   // ---------------------------------------------------------------------------
@@ -172,7 +210,7 @@ TKT.Roads = (() => {
   }
 
   return {
-    init, all, stats, draw, importOSM, clearOSM, setOverride,
+    init, all, stats, draw, importOSM, importText, clearOSM, setOverride,
     mode: () => mode, fetchedAt: () => fetchedAt,
     lineLen, dist, HW_LABEL, SRC_LABEL,
     onChange: cb => listeners.push(cb),

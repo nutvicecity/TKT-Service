@@ -282,6 +282,8 @@
             <label class="toggle"><input type="checkbox" id="svTapMode" checked> <span><i class="fas fa-pen-ruler"></i> วาด/ปักด้วยการคลิกบนแผนที่ (ไม่ใช้ GPS)</span></label>
             <label class="toggle"><input type="checkbox" id="svSnap" checked> <span><i class="fas fa-magnet"></i> วาดตามแนวถนน (สแนป) <small class="muted">(กด Alt ค้างเพื่อสลับชั่วคราว)</small></span></label>
             <button class="btn sm" id="svLoadRoads" type="button"><i class="fas fa-cloud-arrow-down"></i> โหลดเส้นถนนจาก OSM</button>
+            <button class="btn sm" id="svImportRoads" type="button" title="ใช้เมื่อโหลดจากอินเทอร์เน็ตไม่ได้: ไฟล์ .json/.geojson จาก overpass-turbo.eu"><i class="fas fa-file-import"></i> นำเข้าไฟล์ถนน</button>
+            <input type="file" id="svImportFile" accept=".json,.geojson,application/json" hidden>
           </div>
           <div class="muted small" id="svSnapInfo"></div>
           <div class="sv-map"><div id="surveyMap"></div><div class="sv-hint" id="svHint"></div><button class="sv-locate" id="svLocate" aria-label="ไปที่ตำแหน่งของฉัน"><i class="fas fa-crosshairs"></i></button></div>
