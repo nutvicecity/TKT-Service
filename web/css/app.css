@@ -641,3 +641,10 @@ html[data-theme="ember"] .ring { filter: drop-shadow(0 0 10px rgba(244, 98, 50, 
 html[data-theme="ember"] .leaflet-container { background: #16181A; }
 html[data-theme="ember"] .pj-state.ontrack, html[data-theme="ember"] .pill.ok { background: rgba(61, 214, 140, .15); color: #3DD68C; }
 html[data-theme="ember"] .ring-track { stroke: rgba(255, 255, 255, .10); }
+
+.sv-map .sv-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 600; max-width: calc(100% - 140px); padding: 7px 14px; border-radius: 999px; background: rgba(12, 14, 20, .86); color: #fff; font-size: 12.5px; pointer-events: none; text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .15); }
+.sv-map .sv-hint[hidden] { display: none; }
+.pole-pop .inp { width: 100%; margin-top: 6px; }
+.pole-pop .row { margin-top: 10px; }
+#svActiveNameIn { flex: 1; min-width: 0; font-weight: 600; }
+.sv-tools { padding: 2px 2px 0; }

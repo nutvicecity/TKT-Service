@@ -46,7 +46,7 @@ TKT.Survey = (() => {
   const segLen = (a, b) => TKT.Roads.dist([a.lat, a.lng], [b.lat, b.lng]);
   const lenOf = pts => { let m = 0; for (let i = 1; i < pts.length; i++) m += segLen(pts[i - 1], pts[i]); return m; };
   const fmtLen = m => (m >= 1000 ? `${(m / 1000).toFixed(2)} กม.` : `${Math.round(m)} ม.`);
-  const lineName = l => l.name || `${l.from || "?"} → ${l.to || "?"}`;
+  const lineName = l => l.name || (l.from || l.to ? `${l.from || "?"} → ${l.to || "?"}` : "ถนนไม่ระบุชื่อ");
 
   // ช่วงต่อเนื่องที่ชนิด+สภาพเดียวกัน = 1 feature
   function runs(line) {
@@ -81,6 +81,7 @@ TKT.Survey = (() => {
     document.querySelectorAll("[data-svmode]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.svmode)));
 
     $("svStart").addEventListener("click", startLine);
+    $("svActiveNameIn").addEventListener("input", () => { if (draft) { draft.name = $("svActiveNameIn").value.trim(); persist(); } });
     $("svMark").addEventListener("click", markHere);
     $("svUndo").addEventListener("click", undoPoint);
     $("svCancel").addEventListener("click", cancelLine);
@@ -122,7 +123,7 @@ TKT.Survey = (() => {
 
     // วาดบนแผนที่ / สแนป / พิกัดไฟ
     $("svTapMode").checked = !!prefs.tap; $("svSnap").checked = !!prefs.snap;
-    $("svTapMode").addEventListener("change", () => { prefs.tap = $("svTapMode").checked; savePrefs(); renderSaved(); mapCursor(); });
+    $("svTapMode").addEventListener("change", () => { prefs.tap = $("svTapMode").checked; savePrefs(); renderSaved(); mapCursor(); updateHint(); });
     $("svSnap").addEventListener("change", () => { prefs.snap = $("svSnap").checked; savePrefs(); rebuildSnap(); hideSnap(); });
     $("svLoadRoads").addEventListener("click", loadRoads);
     TKT.Roads.onChange(() => rebuildSnap());
@@ -152,7 +153,17 @@ TKT.Survey = (() => {
     document.querySelectorAll("[data-svmode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.svmode === m)));
     $("svRoadPane").hidden = m !== "road";
     $("svPolePane").hidden = m !== "pole";
-    mapCursor(); hideSnap();
+    mapCursor(); hideSnap(); updateHint();
+  }
+
+  function updateHint() {
+    const el = $("svHint"); if (!el) return;
+    let t = "";
+    if (!$("svTapMode").checked) t = "โหมดคลิกแผนที่ปิดอยู่ — ติ๊ก “วาด/ปักด้วยการคลิกบนแผนที่” ด้านบน";
+    else if (mode === "pole") t = "คลิกบนแผนที่เพื่อวางเสาไฟ · คลิกหมุดเพื่อดู/แก้รายละเอียด · ลากหมุดเพื่อย้าย";
+    else if (!draft) t = "กด “เริ่มวาดเส้นถนน” ที่แผงด้านขวา แล้วคลิกบนแผนที่เพื่อวางจุด";
+    else t = `กำลังวาด · ${draft.points.length} จุด — คลิกบนแผนที่เพื่อต่อเส้น${draft.points.length >= 2 ? " แล้วกด “จบเส้น”" : ""}`;
+    el.textContent = t; el.hidden = !t;
   }
 
   // ---------------------------------------------------------------------------
@@ -406,10 +417,11 @@ TKT.Survey = (() => {
 
   function startLine() {
     const name = $("svName").value.trim(), from = $("svFrom").value.trim(), to = $("svTo").value.trim();
-    if (!name && !(from && to)) { toast("กรอกชื่อถนน หรือ \"จาก–ถึง\" ก่อนเริ่มสำรวจ"); $("svName").focus(); return; }
     draft = { id: "RD-" + Date.now().toString(36), name, from, to, createdAt: new Date().toISOString(), points: [], segments: [], nextType: selType, nextCond: selCond };
     if (watchId === null && !fix) $("svTapMode").checked = true;
-    changed(); renderPanels();
+    changed(); renderPanels(); updateHint();
+    $("svActiveNameIn").value = name;
+    toast("เริ่มวาดแล้ว — คลิกบนแผนที่เพื่อวางจุดแรก");
   }
 
   function markHere() {
@@ -434,6 +446,7 @@ TKT.Survey = (() => {
   }
 
   function cancelLine() {
+    if (!draft) return;
     const btn = $("svCancel");
     if (draft.points.length && btn.dataset.confirm !== "1") {
       btn.dataset.confirm = "1"; btn.innerHTML = '<i class="fas fa-times"></i> กดอีกครั้งเพื่อทิ้ง';
@@ -489,7 +502,7 @@ TKT.Survey = (() => {
     $("svStartCard").hidden = !!draft;
     $("svActiveCard").hidden = !draft;
     if (draft) { selectType(draft.nextType || selType); selectCond(draft.nextCond || selCond); }
-    renderDraft(); renderSaved(); mapCursor();
+    renderDraft(); renderSaved(); mapCursor(); updateHint();
   }
 
   function renderMarkButtons() {
@@ -503,9 +516,10 @@ TKT.Survey = (() => {
     renderMarkButtons();
     if (draftLayer) draftLayer.clearLayers();
     if (!draft) return;
-    $("svActiveName").textContent = lineName(draft);
+    if (document.activeElement !== $("svActiveNameIn")) $("svActiveNameIn").value = draft.name || "";
     $("svActiveStat").textContent = `${draft.points.length} จุด · ${fmtLen(lenOf(draft.points))}`;
     if (map) drawLine(draftLayer, draft, true);
+    updateHint();
     const opt = (src, sel) => Object.entries(src).map(([id, v]) => `<option value="${id}"${id === sel ? " selected" : ""}>${v.label}</option>`).join("");
     const typeSrc = Object.fromEntries(TYPES.map(id => [id, T(id)]));
     $("svPoints").innerHTML = draft.points.map((p, i) => `
@@ -523,6 +537,37 @@ TKT.Survey = (() => {
       </li>` : ""}`).join("") || `<li class="sv-empty">ยังไม่มีจุด — ไปยืนที่ต้นถนนแล้วกด "มาร์กจุดตรงนี้"</li>`;
   }
 
+  // mini popup รายละเอียดเสาไฟ (คลิกหมุดบนแผนที่) — แก้ถนน/วัตต์/หมายเหตุ, ซูม, ลบ
+  function poleHtml(p, i) {
+    const src = p.batch ? "สร้างอัตโนมัติตามแนวถนน" : p.acc == null ? "วางบนแผนที่ / ใส่พิกัด" : `GPS ±${p.acc} ม.`;
+    const w = [36, 40, 60, 100, 150].map(v => `<option value="${v}"${+p.watt === v ? " selected" : ""}>${v === 36 ? "ฟลูออเรสเซนต์ 36W" : "LED " + v + "W"}</option>`).join("");
+    return `<div class="pop pole-pop">
+      <h3><i class="fas fa-lightbulb" style="color:#FFD25E"></i> เสาไฟต้นที่ ${i + 1} <span class="tag">ยังไม่เชื่อมตัวควบคุม</span></h3>
+      <dl><dt>พิกัด</dt><dd>${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</dd>
+      <dt>ที่มา</dt><dd>${src}</dd>
+      <dt>บันทึก</dt><dd>${new Date(p.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}${p.movedAt ? " · ย้ายแล้ว" : ""}</dd></dl>
+      <input class="inp" data-pf="road" placeholder="ถนน / ซอย" value="${esc(p.road)}">
+      <select class="inp" data-pf="watt">${w}</select>
+      <input class="inp" data-pf="note" placeholder="หมายเหตุ เช่น โคมเอียง" value="${esc(p.note)}">
+      <div class="row"><button class="btn sm primary" data-pa="save"><i class="fas fa-check"></i> บันทึก</button>
+      <button class="btn sm" data-pa="zoom"><i class="fas fa-search-plus"></i></button>
+      <button class="btn sm" data-pa="del"><i class="fas fa-trash"></i> ลบ</button></div></div>`;
+  }
+  function bindPolePopup(el, p, marker) {
+    if (!el) return;
+    L.DomEvent.disableClickPropagation(el);
+    el.querySelector('[data-pa="save"]').addEventListener("click", () => {
+      p.road = el.querySelector('[data-pf="road"]').value.trim(); p.watt = +el.querySelector('[data-pf="watt"]').value; p.note = el.querySelector('[data-pf="note"]').value.trim();
+      changed(); renderSaved(); toast("บันทึกข้อมูลเสาไฟแล้ว");
+    });
+    el.querySelector('[data-pa="zoom"]').addEventListener("click", () => { followMe = false; map.setView([p.lat, p.lng], 19); });
+    const del = el.querySelector('[data-pa="del"]');
+    del.addEventListener("click", () => {
+      if (del.dataset.c !== "1") { del.dataset.c = "1"; del.innerHTML = '<i class="fas fa-trash"></i> กดอีกครั้งเพื่อลบ'; return; }
+      poles = poles.filter(x => x.id !== p.id); marker.closePopup(); changed(); renderSaved(); toast("ลบเสาไฟแล้ว");
+    });
+  }
+
   function renderSaved() {
     if (savedLayer) {
       savedLayer.clearLayers();
@@ -530,7 +575,9 @@ TKT.Survey = (() => {
       const edit = $("svTapMode").checked;
       poles.forEach((p, i) => {
         const m = L.marker([p.lat, p.lng], { draggable: edit, icon: L.divIcon({ className: "", html: `<div class="pole-dot${edit ? " edit" : ""}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] }) })
-          .addTo(savedLayer).bindTooltip(`เสา ${i + 1}${p.road ? " · " + esc(p.road) : ""}`, { direction: "top", className: "survey-tip", offset: [0, -8] });
+          .addTo(savedLayer).bindTooltip(`เสา ${i + 1}${p.road ? " · " + esc(p.road) : ""}`, { direction: "top", className: "survey-tip", offset: [0, -8] })
+          .bindPopup(poleHtml(p, i), { minWidth: 250, maxWidth: 300, offset: [0, -6] });
+        m.on("popupopen", ev => bindPolePopup(ev.popup.getElement(), p, m));
         m.on("dragend", e => {
           let ll = m.getLatLng();
           const sn = $("svSnap").checked && !(e.originalEvent && e.originalEvent.altKey) ? snapAt(ll) : null;

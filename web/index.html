@@ -278,24 +278,26 @@
             <div class="seg"><button data-svmode="road" aria-pressed="true"><i class="fas fa-road"></i> สำรวจถนน</button><button data-svmode="pole" aria-pressed="false"><i class="fas fa-lightbulb"></i> ปักหมุดเสาไฟ</button></div>
             <div class="gps" id="svGps" data-state="wait"><i class="fas fa-satellite"></i> <span id="svGpsText">GPS</span></div>
           </div>
-          <div class="sv-map"><div id="surveyMap"></div><button class="sv-locate" id="svLocate" aria-label="ไปที่ตำแหน่งของฉัน"><i class="fas fa-crosshairs"></i></button></div>
           <div class="sv-tools">
             <label class="toggle"><input type="checkbox" id="svTapMode" checked> <span><i class="fas fa-pen-ruler"></i> วาด/ปักด้วยการคลิกบนแผนที่ (ไม่ใช้ GPS)</span></label>
             <label class="toggle"><input type="checkbox" id="svSnap" checked> <span><i class="fas fa-magnet"></i> สแนปกับถนนในแผนที่ <small class="muted">(กด Alt ค้างเพื่อสลับชั่วคราว)</small></span></label>
             <button class="btn sm" id="svLoadRoads" type="button"><i class="fas fa-cloud-arrow-down"></i> โหลดเส้นถนนจาก OSM</button>
           </div>
           <div class="muted small" id="svSnapInfo"></div>
+          <div class="sv-map"><div id="surveyMap"></div><div class="sv-hint" id="svHint"></div><button class="sv-locate" id="svLocate" aria-label="ไปที่ตำแหน่งของฉัน"><i class="fas fa-crosshairs"></i></button></div>
+          
         </div>
         <div class="sv-side">
           <div id="svRoadPane">
             <div class="card" id="svStartCard">
-              <div class="card-head"><h2><i class="fas fa-flag"></i> เส้นสำรวจใหม่</h2></div>
-              <input class="inp" id="svName" placeholder="ชื่อถนน เช่น ซอยเทศบาล 5">
+              <div class="card-head"><h2><i class="fas fa-flag"></i> วาดเส้นถนนใหม่</h2></div>
+              <input class="inp" id="svName" placeholder="ชื่อถนน (ไม่บังคับ) เช่น ซอยเทศบาล 5">
               <div class="sv-fromto"><input class="inp" id="svFrom" placeholder="จาก (เช่น แยกตลาด)"><i class="fas fa-arrow-right"></i><input class="inp" id="svTo" placeholder="ถึง (เช่น วัดกลาง)"></div>
-              <button class="btn primary wide" id="svStart"><i class="fas fa-play"></i> เริ่มสำรวจ</button>
+              <button class="btn primary wide" id="svStart"><i class="fas fa-pen-ruler"></i> เริ่มวาดเส้นถนน</button>
+              <p class="hint">ไม่ต้องกรอกชื่อก็เริ่มวาดได้ — ตั้งชื่อภายหลังได้ที่หัวเส้น</p>
             </div>
             <div class="card" id="svActiveCard" hidden>
-              <div class="card-head"><h2 id="svActiveName">-</h2><span class="muted small" id="svActiveStat"></span></div>
+              <div class="card-head"><input class="inp" id="svActiveNameIn" placeholder="ชื่อถนน (ตั้งภายหลังได้)" aria-label="ชื่อถนน"><span class="muted small" id="svActiveStat"></span></div>
               <div class="sub-head">ชนิดผิวของช่วงถัดไป</div>
               <div class="chips" id="svTypes" role="radiogroup" aria-label="ชนิดผิวถนน"></div>
               <div class="sub-head">สภาพ</div>
