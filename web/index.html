@@ -280,7 +280,7 @@
           </div>
           <div class="sv-tools">
             <label class="toggle"><input type="checkbox" id="svTapMode" checked> <span><i class="fas fa-pen-ruler"></i> วาด/ปักด้วยการคลิกบนแผนที่ (ไม่ใช้ GPS)</span></label>
-            <label class="toggle"><input type="checkbox" id="svSnap" checked> <span><i class="fas fa-magnet"></i> สแนปกับถนนในแผนที่ <small class="muted">(กด Alt ค้างเพื่อสลับชั่วคราว)</small></span></label>
+            <label class="toggle"><input type="checkbox" id="svSnap" checked> <span><i class="fas fa-magnet"></i> วาดตามแนวถนน (สแนป) <small class="muted">(กด Alt ค้างเพื่อสลับชั่วคราว)</small></span></label>
             <button class="btn sm" id="svLoadRoads" type="button"><i class="fas fa-cloud-arrow-down"></i> โหลดเส้นถนนจาก OSM</button>
           </div>
           <div class="muted small" id="svSnapInfo"></div>
@@ -368,6 +368,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="js/data.js"></script>
   <script src="js/roads.js"></script>
+  <script src="js/router.js"></script>
   <script src="js/survey.js"></script>
   <script src="js/lights.js"></script>
   <script src="js/charts.js"></script>
